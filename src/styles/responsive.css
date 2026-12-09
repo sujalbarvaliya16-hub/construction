@@ -1,0 +1,153 @@
+/* ================= Responsive layout (phone, tablet, laptop) =================
+   ≥ 1024px  laptop / desktop: sidebar always shown
+   < 1024px  tablet: sidebar slides in from a top bar
+   < 640px   phone: one column, full-screen drawers and dialogs */
+
+.mobile-bar, .nav-backdrop { display: none; }
+img, svg, video, canvas { max-width: 100%; }
+.grid-2 { grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); }
+.kpis { grid-template-columns: repeat(auto-fit, minmax(min(165px, 100%), 1fr)); }
+.table-wrap { -webkit-overflow-scrolling: touch; }
+
+/* ---------- tablet and below ---------- */
+@media (max-width: 1023px) {
+  .shell { grid-template-columns: 1fr !important; }
+  .sidebar {
+    display: flex !important; position: fixed; z-index: 90; top: 0; bottom: 0; left: 0;
+    width: min(280px, 85vw); transform: translateX(-102%); transition: transform .22s ease-out;
+    overflow-y: auto; box-shadow: none; visibility: hidden; transition: transform .22s ease-out, visibility 0s .22s;
+  }
+  .shell.nav-open .sidebar { transform: none; visibility: visible; box-shadow: 0 0 40px rgba(0,0,0,.25); transition: transform .22s ease-out; }
+  .nav-backdrop { position: fixed; inset: 0; z-index: 89; background: rgba(15,23,42,.45); }
+  .shell.nav-open .nav-backdrop { display: block; }
+  body.nav-open { overflow: hidden; }
+
+  .mobile-bar {
+    display: flex; align-items: center; gap: 10px; height: 54px; padding: 0 12px; flex: none;
+    background: var(--sidebar, #1e1460); color: #fff; position: sticky; top: 0; z-index: 20;
+  }
+  .mobile-bar b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mobile-bar .co-avatar { width: 30px; height: 30px; font-size: 12px; }
+  .mobile-menu { width: 40px; height: 40px; margin-left: -6px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: inherit; cursor: pointer; }
+  .mobile-menu:active { background: rgba(255,255,255,.12); }
+
+  .content { padding: 16px; }
+  .proj-head { margin: -16px -16px 12px; padding: 10px 16px 0; top: -16px; flex-wrap: wrap; }
+  .grid-3, .grid-3eq { grid-template-columns: 1fr; }
+  .charts, .groups { grid-template-columns: 1fr; }
+  .seg-cards.four { grid-template-columns: repeat(2, 1fr); }
+  .proj-tabs, .tabs, .sub-tabs { overflow-x: auto; scrollbar-width: none; max-width: 100%; flex-wrap: nowrap; }
+  .proj-tabs::-webkit-scrollbar, .tabs::-webkit-scrollbar, .sub-tabs::-webkit-scrollbar { display: none; }
+  .proj-tabs > *, .tabs > *, .sub-tabs > * { flex: none; white-space: nowrap; }
+}
+
+/* ---------- phone ---------- */
+@media (max-width: 639px) {
+  html { -webkit-text-size-adjust: 100%; }
+  .content { padding: 12px; }
+  .proj-head { margin: -12px -12px 12px; padding: 10px 12px 0; top: -12px; }
+
+  .page-head { flex-direction: column; align-items: stretch; gap: 12px; margin-bottom: 16px; }
+  .page-head > * { max-width: 100%; }
+  .page-head h1 { font-size: 19px; }
+  .page-head .actions, .page-head > div:last-child { flex-wrap: wrap; }
+
+  .toolbar-row { gap: 8px; }
+  .toolbar-row label.search, .toolbar-row .search { flex: 1 1 160px; min-width: 0; }
+  label.search input { min-width: 0; width: 100%; }
+
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .seg-cards, .seg-cards.four { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .bal-cards { grid-template-columns: 1fr; gap: 10px; }
+  .grid-2 { grid-template-columns: 1fr; }
+
+  /* Wide tables scroll sideways inside their card instead of stretching the page */
+  .table-wrap { max-height: none; }
+  .card, .table-card { min-width: 0; max-width: 100%; }
+  table td, table th { white-space: nowrap; }
+
+  /* Transaction feed: party + amount, details under the party */
+  .txn-feed-head, .txn-row { grid-template-columns: minmax(0, 1fr) auto !important; gap: 10px; padding-left: 12px; padding-right: 12px; }
+
+  /* Drawers and dialogs take the whole screen */
+  .drawer { width: 100vw !important; max-width: 100vw; }
+  .drawer-head, .drawer-head.accent { padding: 12px 14px; }
+  .drawer-body { padding: 14px; }
+  .drawer-foot { padding: 10px 14px; flex-wrap: wrap; }
+  .drawer-foot .btn { flex: 1 1 auto; justify-content: center; }
+  .modal-backdrop { padding: 0; place-items: stretch; }
+  .modal { width: 100vw !important; max-width: 100vw; max-height: 100dvh; height: 100dvh; border-radius: 0; }
+
+  /* Form grids: one field per row */
+  .form-grid, .grid-form, .fields { grid-template-columns: 1fr !important; }
+
+  /* Bill / work-order item lines: item name on its own row, numbers below */
+  .line { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; row-gap: 6px; padding: 8px 0; border-bottom: 1px dashed var(--border); }
+  .line > :first-child { grid-column: 1 / -1; }
+  .line-head { display: none !important; }
+  .line .amt { text-align: left; }
+
+  .mini-card { min-width: 0; flex: 1 1 140px; }
+  .pill-toggle { max-width: 100%; overflow-x: auto; }
+  .toast { left: 12px; right: 12px; bottom: 12px; }
+
+  /* Bigger tap targets */
+  .btn, .input, select.input { min-height: 38px; }
+  .icon-btn, .icon-box { min-width: 36px; min-height: 36px; }
+}
+
+/* Grid columns must be allowed to shrink below their content's width */
+.list > *, .grid-2 > *, .grid-3 > *, .grid-3eq > *, .kpis > *, .seg-cards > *, .bal-cards > * { min-width: 0; }
+.dash-proj-row { display: grid; grid-template-columns: minmax(0, 1.4fr) 1fr 110px 110px 16px; gap: 16px; }
+@media (max-width: 1023px) {
+  .grid-3, .grid-3eq { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 639px) {
+  .table-toolbar { padding: 10px 12px; }
+  .table-toolbar > div { flex-wrap: wrap; max-width: 100%; }
+  .table-toolbar > div[style*="margin-left"] { margin-left: 0 !important; width: 100%; }
+  .table-toolbar select, .table-toolbar .input { flex: 1 1 140px; min-width: 0; }
+  .list-row { padding: 10px 12px; }
+  .dash-proj-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 16px; gap: 6px 12px; }
+  .dash-proj-row > .grow { grid-column: 1 / 3; }
+  .dash-proj-row > :nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+  .dash-proj-row > :nth-child(3), .dash-proj-row > :nth-child(4) { text-align: left !important; grid-row: 3; }
+  .dash-proj-row > :last-child { grid-column: 3; grid-row: 1; }
+}
+
+/* Project header on small screens: name + actions on top, tabs scroll in a full-width row */
+@media (max-width: 767px) {
+  .proj-head { display: grid !important; grid-template-columns: 40px minmax(0, 1fr) auto; column-gap: 10px; align-items: center; }
+  .proj-avatar { width: 40px; height: 40px; font-size: 13px; margin: 0; grid-row: 1; grid-column: 1; }
+  .proj-main { display: contents; }
+  .proj-main > :first-child { grid-row: 1; grid-column: 2; min-width: 0; }
+  .proj-name { font-size: 15px; text-align: left; display: flex; max-width: 100%; }
+  .proj-right { grid-row: 1; grid-column: 3; padding: 0; gap: 6px; }
+  .proj-right .status-pick { font-size: 13px; }
+  .proj-tabs { grid-row: 2; grid-column: 1 / -1; gap: 18px; margin: 4px -12px 0; padding: 0 12px; }
+  .proj-menu { width: min(320px, calc(100vw - 24px)); }
+}
+@media (max-width: 420px) {
+  /* status + buttons move under the name so the name has room */
+  .proj-main > :first-child { grid-column: 2 / -1; }
+  .proj-right { grid-row: 2; grid-column: 2 / -1; justify-content: flex-start; }
+  .proj-right .icon-box { min-width: 32px; min-height: 32px; width: 32px; height: 32px; }
+  .proj-tabs { grid-row: 3; }
+}
+@media (max-width: 639px) {
+  .txn-feed-head > :nth-child(2) { display: none; }
+}
+
+/* "+ Transaction" type picker: a sheet from the bottom on phones */
+@media (max-width: 639px) {
+  .txn-pop { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: 80dvh; overflow-y: auto;
+    border-radius: 14px 14px 0 0; padding: 8px 16px calc(16px + env(safe-area-inset-bottom)); z-index: 95;
+    box-shadow: 0 -10px 40px rgba(15,23,42,.25); animation: sheet-up .2s ease-out; }
+  .txn-pop::before { content: ''; display: block; width: 40px; height: 4px; border-radius: 4px; background: var(--border); margin: 2px auto 6px; }
+  .txn-pop button { padding: 12px 6px; }
+}
+@keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+/* any other dropdown menus must stay on screen */
+@media (max-width: 639px) {
+  .proj-menu, .dropdown, .menu-pop { max-width: calc(100vw - 24px); }
+}

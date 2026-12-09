@@ -278,8 +278,8 @@ function WorkOrderForm({ open, wo, data, projectId, onClose, onSaved }) {
                 <option value="">None</option>{tasks.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
               </select>
               <select className="input" value={i.unit} onChange={(e) => setItem(k, 'unit', e.target.value)}>{UNITS.map((u) => <option key={u}>{u}</option>)}</select>
-              <input className="input" type="number" step="any" value={i.qty} onChange={(e) => setItem(k, 'qty', e.target.value)} />
-              <input className="input" type="number" step="any" value={i.rate} onChange={(e) => setItem(k, 'rate', e.target.value)} />
+              <input className="input" placeholder="Qty" aria-label="Qty" type="number" step="any" value={i.qty} onChange={(e) => setItem(k, 'qty', e.target.value)} />
+              <input className="input" placeholder="Rate ₹" aria-label="Rate ₹" type="number" step="any" value={i.rate} onChange={(e) => setItem(k, 'rate', e.target.value)} />
               <button className="btn btn-ghost icon-btn btn-sm" aria-label="Remove item" onClick={() => setItems(items.filter((_, j) => j !== k))}><Trash2 /></button>
             </div>
           ))}

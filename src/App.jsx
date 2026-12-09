@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { Menu } from 'lucide-react';
 import Sidebar from './components/Sidebar.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Projects from './pages/Projects.jsx';
@@ -21,6 +22,17 @@ export default function App() {
   const [error, setError] = useState(null);
   const [dataVersion] = useState(0);
 
+  // Phone / tablet: the sidebar slides in from the left and closes when a page is picked.
+  const [navOpen, setNavOpen] = useState(false);
+  const location = useLocation();
+  useEffect(() => setNavOpen(false), [location.pathname, location.search]);
+  useEffect(() => {
+    document.body.classList.toggle('nav-open', navOpen);
+    const esc = (e) => e.key === 'Escape' && setNavOpen(false);
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [navOpen]);
+
   const needsLogin = db.name === 'api';
   const [loggedIn, setLoggedIn] = useState(() => !needsLogin || !!getToken());
 
@@ -40,9 +52,15 @@ export default function App() {
   if (!loggedIn) return <Login onDone={() => setLoggedIn(true)} />;
 
   return (
-    <div className="shell">
+    <div className={'shell' + (navOpen ? ' nav-open' : '')}>
       <Sidebar />
+      <div className="nav-backdrop" onClick={() => setNavOpen(false)} />
       <div className="main">
+        <header className="mobile-bar">
+          <button className="mobile-menu" onClick={() => setNavOpen(true)} aria-label="Open menu"><Menu size={22} /></button>
+          <span className="co-avatar">SC</span>
+          <b>Shriji Construction</b>
+        </header>
         <div className="content">
           {error ? (
             <div className="empty"><h3>Could not load data</h3><p>{error}</p></div>

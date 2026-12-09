@@ -69,7 +69,7 @@ export default function Dashboard() {
         <Section title="Ongoing projects" subtitle="Work done (by BOQ value) and money position" actions={<Link className="btn btn-sm" to="/projects">All projects</Link>} flush>
           <div className="list">
             {view.projects.map((p) => (
-              <Link key={p.id} to={`/projects/${p.id}`} className="list-row" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.4fr) 1fr 110px 110px 16px', gap: 16 }}>
+              <Link key={p.id} to={`/projects/${p.id}`} className="list-row dash-proj-row">
                 <div className="grow">
                   <div className="title">{p.name}</div>
                   <div className="meta">{p.location} · {nameOf(data.partiesById, p.client_id)}</div>

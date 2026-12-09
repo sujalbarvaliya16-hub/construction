@@ -323,8 +323,8 @@ export default function TransactionForm({ open, onClose, data, projectId, defaul
                       <option value="">Select…</option>
                       {data.materials.map((m) => <option key={m.id} value={m.id}>{m.name} ({m.unit})</option>)}
                     </select>
-                    <input className="input" type="number" step="any" value={l.qty} onChange={(e) => setLine(i, 'qty', e.target.value)} />
-                    <input className="input" type="number" step="any" value={l.rate} onChange={(e) => setLine(i, 'rate', e.target.value)} />
+                    <input className="input" placeholder="Qty" aria-label="Qty" type="number" step="any" value={l.qty} onChange={(e) => setLine(i, 'qty', e.target.value)} />
+                    <input className="input" placeholder="Rate ₹" aria-label="Rate ₹" type="number" step="any" value={l.rate} onChange={(e) => setLine(i, 'rate', e.target.value)} />
                     <span className="amt">{money(num(l.qty) * num(l.rate))}</span>
                     <button className="btn btn-ghost icon-btn btn-sm" aria-label="Remove line" onClick={() => setLines(lines.length > 1 ? lines.filter((_, j) => j !== i) : [blankLine()])}><Trash2 /></button>
                   </div>
@@ -374,11 +374,11 @@ export default function TransactionForm({ open, onClose, data, projectId, defaul
                   <div key={i} className="line">
                     <input className="input" list="txn-items" placeholder="Type or pick an item" value={l.name || ''} onChange={(e) => setLine(i, 'name', e.target.value)} />
                     <div className="line-mb">
-                      <input className="input" type="number" step="any" value={l.qty} onChange={(e) => setLine(i, 'qty', e.target.value)} />
+                      <input className="input" placeholder="Qty" aria-label="Qty" type="number" step="any" value={l.qty} onChange={(e) => setLine(i, 'qty', e.target.value)} />
                       <button className={'btn mb-btn' + (l.measurements?.length ? ' has' : '')} title="Measurement book (L × W × H)" onClick={() => setMb(i)}><Ruler size={15} /></button>
                     </div>
                     <select className="input" value={l.unit} onChange={(e) => setLine(i, 'unit', e.target.value)}>{UNITS.map((u) => <option key={u}>{u}</option>)}</select>
-                    <input className="input" type="number" step="any" value={l.rate} onChange={(e) => setLine(i, 'rate', e.target.value)} />
+                    <input className="input" placeholder="Rate ₹" aria-label="Rate ₹" type="number" step="any" value={l.rate} onChange={(e) => setLine(i, 'rate', e.target.value)} />
                     <span className="amt">{money(num(l.qty) * num(l.rate))}</span>
                     <button className="btn btn-ghost icon-btn btn-sm" aria-label="Remove line" onClick={() => setLines(lines.length > 1 ? lines.filter((_, j) => j !== i) : [blankLine()])}><Trash2 /></button>
                     {(l.task_id || l.wo_item_id || l.measurements?.length > 0) && (
