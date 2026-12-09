@@ -112,6 +112,8 @@ a.list-row:hover, button.list-row:hover { background: #f7f5fe !important; }
 /* ---- Print / Save as PDF: nothing may be cut off ----
    Every report prints at full width with all text wrapped and every amount written in full. */
 @media print {
+  /* Keep chart bars, legend dots and shaded rows: browsers drop background colours when printing unless told not to */
+  *, *::before, *::after { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
   html, body, .shell, .main, .content, .page, .card, .section, .table-card, .table-wrap { overflow: visible !important; max-width: none !important; }
   .content, .page { width: auto !important; padding: 0 !important; }
   table { width: 100% !important; table-layout: auto !important; font-size: 9.5px !important; }
