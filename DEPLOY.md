@@ -88,3 +88,10 @@ npm run dev                              # frontend with browser-only demo data
 | JWT / token | JSON Web Token (here: a signed login token) | Proof that you logged in, kept in the browser |
 | Node | Node.js | JavaScript runtime that runs the backend |
 | PORT | Network port | The number the backend listens on (Render sets it) |
+
+## Cache on each device
+
+The app keeps a copy of the data on each computer or phone (IndexedDB in the browser).
+- Add, edit and delete show at once and are saved on the device first. Only that one change is then sent to Render → Supabase.
+- Screens read from the device copy. The server is checked in the background (at most once a minute per table, and when you come back to the tab), so changes made by others appear on their own.
+- Without internet, changes wait on the device and are sent in order when the connection is back. The sidebar shows "All changes saved", "Saving…" or how many changes are waiting.

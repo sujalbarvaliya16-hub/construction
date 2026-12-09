@@ -14,7 +14,7 @@ function sb() {
 }
 
 function check({ data, error }) {
-  if (error) throw new Error(error.message);
+  if (error) throw Object.assign(new Error(error.message), { status: error.code ? 400 : undefined });
   return data;
 }
 
@@ -61,7 +61,7 @@ export const supabaseStore = {
 
   async isEmpty() {
     const { count, error } = await sb().from('projects').select('id', { count: 'exact', head: true });
-    if (error) throw new Error(error.message);
+    if (error) throw Object.assign(new Error(error.message), { status: error.code ? 400 : undefined });
     return !count;
   },
 

@@ -29,11 +29,11 @@ async function call(method, path, body) {
   });
   if (r.status === 401) {
     logout();
-    throw new Error('Please log in');
+    throw Object.assign(new Error('Please log in'), { status: 401 });
   }
   if (r.status === 204) return null;
   const data = await r.json().catch(() => null);
-  if (!r.ok) throw new Error(data?.error || `Server error ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error(data?.error || `Server error ${r.status}`), { status: r.status });
   return data;
 }
 

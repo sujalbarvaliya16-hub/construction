@@ -5,11 +5,13 @@
 import { localStore } from './storage/localStore.js';
 import { supabaseStore } from './storage/supabaseStore.js';
 import { apiStore } from './storage/apiStore.js';
+import { cachedStore } from './storage/cachedStore.js';
 import { TABLES } from './tables.js';
 import { buildSeedData } from './seed.js';
 
 const SOURCE = import.meta.env.VITE_DATA_SOURCE;
-export const db = SOURCE === 'api' ? apiStore : SOURCE === 'supabase' ? supabaseStore : localStore;
+// Server stores sit behind a cache on this device: changes show at once and are sent in the background.
+export const db = SOURCE === 'api' ? cachedStore(apiStore) : SOURCE === 'supabase' ? cachedStore(supabaseStore) : localStore;
 
 // Loads the demo data the first time the app opens on this browser.
 // On the server, a brand-new database also gets the demo data once, so every page has something to show.

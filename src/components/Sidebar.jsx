@@ -4,6 +4,7 @@ import { LayoutDashboard, FileText, Home, Wallet, IdCard, Package, BookOpen, Set
 import { useData } from '../data/hooks.js';
 import { db } from '../data/db.js';
 import { logout } from '../data/storage/apiStore.js';
+import SyncStatus from './SyncStatus.jsx';
 
 // Same order as the client's current app (without CRM, Schedule and To-Do, which they do not need).
 export const NAV = [
@@ -66,6 +67,7 @@ export default function Sidebar() {
           <button key={q.label} className="quick-btn" onClick={() => navigate(q.to)}><q.icon /><span>{q.label}</span></button>
         ))}
       </div>
+      <SyncStatus />
       <div className="sidebar-foot">© {company?.name || 'Shriji Construction'} | v1.0</div>
     </aside>
   );

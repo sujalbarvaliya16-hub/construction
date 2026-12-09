@@ -38,7 +38,7 @@ function memoryStore() {
     async init() {},
     async list(name) { return rows(name); },
     async get(name, id) { return rows(name).find((r) => r.id === id) || null; },
-    async insert(name, row) { rows(name).push(row); return row; },
+    async insert(name, row) { t.set(name, [...rows(name).filter((r) => r.id !== row.id), row]); return row; },
     async update(name, id, patch) {
       const r = rows(name).find((x) => x.id === id);
       if (!r) return null;

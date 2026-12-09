@@ -208,3 +208,8 @@ a.bal-card:hover { border-color: var(--brand); }
 .login-submit:hover { background: #3651d8; }
 .login-submit:disabled { opacity: .65; cursor: default; }
 @media (max-width: 900px) { .login-split { grid-template-columns: 1fr; } .login-hero { padding: 32px 24px; min-height: auto; } .login-pitch { margin: 32px 0 8px; } .login-pitch h1 { font-size: 28px; } .login-rings { display: none; } }
+.sync-status { display: flex; align-items: center; gap: 8px; margin: 0 12px 8px; padding: 7px 10px; border-radius: 6px; font-size: 12px; background: rgba(255,255,255,.06); color: var(--sidebar-muted); }
+.sync-status.ok svg { color: #4ade80; }
+.sync-status.busy svg { color: #93c5fd; }
+.sync-status.warn { background: rgba(251,191,36,.14); color: #fde68a; }
+.sync-status button { margin-left: auto; background: none; border: 0; color: inherit; cursor: pointer; display: grid; place-items: center; padding: 2px; }
