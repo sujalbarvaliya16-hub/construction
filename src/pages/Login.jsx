@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Building2, ReceiptText, FileBarChart2, Eye, EyeOff } from 'lucide-react';
-import { login } from '../data/storage/apiStore.js';
+import { login, API_URL } from '../data/storage/apiStore.js';
 
 const FEATURES = [
   { icon: Building2, title: 'Projects & BOQ', text: 'Sites, BOQ items, daily progress and sub-contractor work orders' },
@@ -23,7 +23,7 @@ export default function Login({ onDone }) {
       await login(password);
       onDone();
     } catch (err) {
-      setError(err.message === 'Failed to fetch' ? 'Cannot reach the server. It may be starting up — try again in a minute.' : err.message);
+      setError(err.message === 'Failed to fetch' ? `Cannot reach the server at ${API_URL}. It may be waking up (wait a minute and retry), or the address / CORS_ORIGIN is wrong.` : err.message);
     } finally {
       setBusy(false);
     }

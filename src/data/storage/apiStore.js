@@ -9,7 +9,10 @@ export function logout() {
   window.dispatchEvent(new Event('bl:logout'));
 }
 
+export const API_URL = BASE;
+
 export async function login(password) {
+  if (!BASE) throw new Error('VITE_API_URL is not set in Vercel. Add it, then redeploy.');
   const r = await fetch(`${BASE}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) });
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(body.error || `Login failed (${r.status})`);
