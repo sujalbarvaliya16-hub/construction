@@ -226,18 +226,20 @@ function AccountStatement({ account, data, onClose }) {
       <div className="detail-head">
         <div><div className="muted" style={{ fontSize: 13 }}>Current balance</div><div className={'detail-amount ' + (run < 0 ? 'neg-val' : '')}>{money(run)}</div></div>
       </div>
-      <table className="mini-table">
-        <thead><tr><th>Date</th><th>Entry</th><th>Party</th><th className="right">In</th><th className="right">Out</th><th className="right">Balance</th></tr></thead>
+      <table className="mini-table stmt">
+        <thead><tr><th className="d-only">Date</th><th>Entry</th><th className="d-only">Party</th><th className="right d-only">In</th><th className="right d-only">Out</th><th className="right m-only">Amount</th><th className="right">Balance</th></tr></thead>
         <tbody>
-          <tr><td colSpan={5} className="muted">Opening balance</td><td className="right num">{money(Number(account.opening_balance) || 0)}</td></tr>
-          {rows.length === 0 && <tr><td colSpan={6} className="muted">No entries through this account yet</td></tr>}
+          <tr><td className="d-only" /><td className="muted">Opening balance</td><td className="d-only" /><td className="d-only" /><td className="d-only" /><td className="m-only" /><td className="right num">{money(Number(account.opening_balance) || 0)}</td></tr>
+          {rows.length === 0 && <tr><td colSpan={7} className="muted">No entries through this account yet</td></tr>}
           {[...rows].reverse().map(({ t, inn, bal }) => (
             <tr key={t.id}>
-              <td className="nowrap">{date(t.date)}</td>
-              <td>{t.type}<div className="muted" style={{ fontSize: 12 }}>{t.txn_no}</div></td>
-              <td style={{ fontSize: 12.5 }}>{data.partiesById[t.party_id]?.name || ''}</td>
-              <td className="right num">{inn ? money(t.amount) : ''}</td>
-              <td className="right num">{inn ? '' : money(t.amount)}</td>
+              <td className="nowrap d-only">{date(t.date)}</td>
+              <td>{t.type}<div className="muted" style={{ fontSize: 12 }}>{t.txn_no}<span className="m-only"> · {date(t.date)}</span></div>
+                <div className="m-only muted" style={{ fontSize: 12 }}>{data.partiesById[t.party_id]?.name || ''}</div></td>
+              <td className="d-only" style={{ fontSize: 12.5 }}>{data.partiesById[t.party_id]?.name || ''}</td>
+              <td className="right num d-only">{inn ? money(t.amount) : ''}</td>
+              <td className="right num d-only">{inn ? '' : money(t.amount)}</td>
+              <td className={'right num m-only ' + (inn ? 'pos-val' : 'neg-val')}>{inn ? '+' : '−'}{money(t.amount)}</td>
               <td className={'right num ' + (bal < 0 ? 'neg-val' : '')}>{money(bal)}</td>
             </tr>
           ))}
@@ -287,17 +289,19 @@ function PartyDrawer({ party, data, lines, onClose }) {
             <div className="sub">{openBills.length} bill(s) not fully settled</div></div>
             {advTotal > 0.5 && dueTotal > 0.5 && <button className="btn btn-sm btn-primary" style={{ alignSelf: 'center' }} onClick={runAuto}>Auto-adjust</button>}</div>
         </div>
-        <table className="mini-table">
-          <thead><tr><th>Date</th><th>Entry</th><th>Project</th><th className="right">Debit</th><th className="right">Credit</th><th className="right">Balance</th></tr></thead>
+        <table className="mini-table stmt">
+          <thead><tr><th className="d-only">Date</th><th>Entry</th><th className="d-only">Project</th><th className="right d-only">Debit</th><th className="right d-only">Credit</th><th className="right m-only">Amount</th><th className="right">Balance</th></tr></thead>
           <tbody>
-            {mine.length === 0 && <tr><td colSpan={6} className="muted">No entries yet</td></tr>}
+            {mine.length === 0 && <tr><td colSpan={7} className="muted">No entries yet</td></tr>}
             {mine.map((l, i) => (
               <tr key={i}>
-                <td className="nowrap">{date(l.date)}</td>
-                <td>{l.txn_type}<div className="muted" style={{ fontSize: 12 }}>{l.txn_no}</div></td>
-                <td style={{ fontSize: 12.5 }}>{l.project}</td>
-                <td className="right num">{l.debit ? money(l.debit) : ''}</td>
-                <td className="right num">{l.credit ? money(l.credit) : ''}</td>
+                <td className="nowrap d-only">{date(l.date)}</td>
+                <td>{l.txn_type}<div className="muted" style={{ fontSize: 12 }}>{l.txn_no}<span className="m-only"> · {date(l.date)}</span></div>
+                  <div className="m-only muted" style={{ fontSize: 12 }}>{l.project}</div></td>
+                <td className="d-only" style={{ fontSize: 12.5 }}>{l.project}</td>
+                <td className="right num d-only">{l.debit ? money(l.debit) : ''}</td>
+                <td className="right num d-only">{l.credit ? money(l.credit) : ''}</td>
+                <td className="right num m-only">{l.debit ? <>Dr {money(l.debit)}</> : <>Cr {money(l.credit)}</>}</td>
                 <td className={'right num ' + (l.balance < 0 ? 'neg-val' : '')}>{money(l.balance)}</td>
               </tr>
             ))}

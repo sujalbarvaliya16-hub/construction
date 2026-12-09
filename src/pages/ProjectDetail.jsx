@@ -272,16 +272,17 @@ export default function ProjectDetail() {
                 <div className="seg-card"><div><div className="muted">Total debit</div><div className="big">{money(debit)}</div><div className="sub">{mine.filter((l) => l.debit).length} entries</div></div></div>
                 <div className="seg-card"><div><div className="muted">Total credit</div><div className="big">{money(credit)}</div><div className="sub">{mine.filter((l) => l.credit).length} entries</div></div></div>
               </div>
-              <table className="mini-table">
-                <thead><tr><th>Date</th><th>Entry</th><th className="right">Debit</th><th className="right">Credit</th><th className="right">Balance</th></tr></thead>
+              <table className="mini-table stmt">
+                <thead><tr><th className="d-only">Date</th><th>Entry</th><th className="right d-only">Debit</th><th className="right d-only">Credit</th><th className="right m-only">Amount</th><th className="right">Balance</th></tr></thead>
                 <tbody>
-                  {mine.length === 0 && <tr><td colSpan={5} className="muted">No entries yet</td></tr>}
+                  {mine.length === 0 && <tr><td colSpan={6} className="muted">No entries yet</td></tr>}
                   {mine.map((l, i) => (
                     <tr key={i}>
-                      <td className="nowrap">{date(l.date)}</td>
-                      <td>{l.txn_type}<div className="muted" style={{ fontSize: 12 }}>{l.txn_no}</div></td>
-                      <td className="right num">{l.debit ? money(l.debit) : ''}</td>
-                      <td className="right num">{l.credit ? money(l.credit) : ''}</td>
+                      <td className="nowrap d-only">{date(l.date)}</td>
+                      <td>{l.txn_type}<div className="muted" style={{ fontSize: 12 }}>{l.txn_no}<span className="m-only"> · {date(l.date)}</span></div></td>
+                      <td className="right num d-only">{l.debit ? money(l.debit) : ''}</td>
+                      <td className="right num d-only">{l.credit ? money(l.credit) : ''}</td>
+                      <td className="right num m-only">{l.debit ? <>Dr {money(l.debit)}</> : <>Cr {money(l.credit)}</>}</td>
                       <td className={'right num ' + (l.balance < 0 ? 'neg-val' : '')}>{money(l.balance)}</td>
                     </tr>
                   ))}

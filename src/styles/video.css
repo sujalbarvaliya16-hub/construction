@@ -342,3 +342,15 @@ a.bal-card:hover { border-color: var(--brand); }
 .acct-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px 24px; margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }
 .acct-grid dt { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
 .acct-grid dd { margin: 2px 0 0; font-size: 13.5px; word-break: break-word; }
+
+/* ---- Statement tables in side panels: full columns on desktop, 3 columns on a phone ---- */
+.stmt .m-only { display: none; }
+@media (max-width: 640px) {
+  .stmt .d-only { display: none; }
+  .stmt th.m-only, .stmt td.m-only { display: table-cell; }
+  .stmt span.m-only { display: inline; }
+  .stmt div.m-only { display: block; }
+  .stmt td, .stmt th { padding: 8px 8px; white-space: normal; }
+  .stmt td.num { white-space: nowrap; font-size: 12.5px; }
+  .stmt { table-layout: auto; width: 100%; }
+}

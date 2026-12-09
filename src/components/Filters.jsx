@@ -1,3 +1,4 @@
+import Pop from './Pop.jsx';
 import { useCallback, useRef, useState } from 'react';
 import { Calendar, ChevronDown, PlusCircle } from 'lucide-react';
 import { DATE_PRESETS } from '../reports/engine.js';
@@ -39,7 +40,7 @@ export function DateFilter({ filter, value, onChange }) {
         <Calendar /> {filter.label}{label && <>: <span className="val">{label}</span></>} <ChevronDown />
       </button>
       {p.open && (
-        <div className="popover" style={{ width: 300 }}>
+        <Pop style={{ width: 300 }}>
           <div className="preset-grid">
             {DATE_PRESETS.map((pr) => (
               <button
@@ -66,7 +67,7 @@ export function DateFilter({ filter, value, onChange }) {
               </div>
             </>
           )}
-        </div>
+        </Pop>
       )}
     </div>
   );
@@ -89,7 +90,7 @@ export function SelectFilter({ filter, value, options, onChange }) {
         {!label && <PlusCircle />} {filter.label}{label && <>: <span className="val">{label}</span></>} <ChevronDown />
       </button>
       {p.open && (
-        <div className="popover" style={{ width: 290 }}>
+        <Pop style={{ width: 290 }}>
           {options.length > 6 && (
             <input className="input opt-search" placeholder={`Search ${filter.label.toLowerCase()}…`} value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
           )}
@@ -109,7 +110,7 @@ export function SelectFilter({ filter, value, options, onChange }) {
             </div>
             <button className="btn btn-primary btn-sm" onClick={() => { onChange(draft); p.close(); }}>Apply</button>
           </div>
-        </div>
+        </Pop>
       )}
     </div>
   );

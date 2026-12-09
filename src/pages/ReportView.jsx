@@ -1,3 +1,4 @@
+import Pop from '../components/Pop.jsx';
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Download, FileSpreadsheet, FileText, Printer, Columns3, X, Info, ArrowLeft, SlidersHorizontal, Search, RotateCcw, Table2, LayoutList } from 'lucide-react';
@@ -272,7 +273,7 @@ function ExportMenu({ includeSummary, setIncludeSummary, onExcel, onCSV, onPrint
     <div style={{ position: 'relative' }} ref={p.ref}>
       <button className="btn btn-primary" onClick={() => p.setOpen(!p.open)}><Download /> Export</button>
       {p.open && (
-        <div className="popover right export-pop">
+        <Pop className="right export-pop">
           <button className="menu-item" onClick={() => run(onExcel)}>
             <FileSpreadsheet /><span>Excel (.xlsx)<small>Open and edit in Excel</small></span>
           </button>
@@ -287,7 +288,7 @@ function ExportMenu({ includeSummary, setIncludeSummary, onExcel, onCSV, onPrint
             <input type="checkbox" checked={includeSummary} onChange={(e) => setIncludeSummary(e.target.checked)} />
             Include summary cards
           </label>
-        </div>
+        </Pop>
       )}
     </div>
   );
@@ -300,7 +301,7 @@ function ColumnPicker({ columns, hidden, onChange }) {
     <div style={{ position: 'relative' }} ref={p.ref}>
       <button className="btn btn-sm" onClick={() => p.setOpen(!p.open)}><Columns3 /> Columns</button>
       {p.open && (
-        <div className="popover right cols-pop" style={{ width: 240 }}>
+        <Pop className="right cols-pop" style={{ width: 240 }}>
           <div className="opt-list">
             {columns.map((c) => (
               <label key={c.key} className="opt">
@@ -313,7 +314,7 @@ function ColumnPicker({ columns, hidden, onChange }) {
             <button className="btn btn-ghost btn-sm" onClick={() => onChange([])}>Show all</button>
             <button className="btn btn-ghost btn-sm" onClick={() => onChange(columns.filter((c) => c.hidden).map((c) => c.key))}>Default</button>
           </div>
-        </div>
+        </Pop>
       )}
     </div>
   );
