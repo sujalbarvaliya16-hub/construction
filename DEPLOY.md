@@ -95,3 +95,11 @@ The app keeps a copy of the data on each computer or phone (IndexedDB in the bro
 - Add, edit and delete show at once and are saved on the device first. Only that one change is then sent to Render → Supabase.
 - Screens read from the device copy. The server is checked in the background (at most once a minute per table, and when you come back to the tab), so changes made by others appear on their own.
 - Without internet, changes wait on the device and are sent in order when the connection is back. The sidebar shows "All changes saved", "Saving…" or how many changes are waiting.
+
+
+## Roles (Admin and one more)
+
+- **Admin** signs in with `APP_PASSWORD` and sees everything, including Settings.
+- The **second role** (called "Staff" until you rename it) signs in with its own password. The admin sets that password and picks the modules it can open in **Settings → Roles & access**. No new environment variable is needed: the password is stored on the server as a salted hash.
+- The second role can read and add entries in its modules, but the server refuses changes to company settings, whole-table restores and the password itself.
+- Anyone who knew the old login still works as Admin. Everybody signs in again once after this update.

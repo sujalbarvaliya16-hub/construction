@@ -16,6 +16,17 @@ import DeleteLogs from './pages/DeleteLogs.jsx';
 import Login from './pages/Login.jsx';
 import { getToken } from './data/storage/apiStore.js';
 import { ensureData, db } from './data/db.js';
+import { useAccess, moduleOfPath } from './data/access.js';
+
+// Sends a role to its first allowed page when it opens one it has no access to.
+function Guard({ children }) {
+  const access = useAccess();
+  const { pathname } = useLocation();
+  const module = moduleOfPath(pathname);
+  if (!access.ready || !module || access.can(module)) return children;
+  if (access.firstPath && access.firstPath !== pathname) return <Navigate to={access.firstPath} replace />;
+  return <div className="empty"><h3>No access</h3><p>Your role has no modules switched on. Ask the admin to give you access in Settings → Roles &amp; access.</p></div>;
+}
 
 export default function App() {
   const [ready, setReady] = useState(false);
@@ -67,7 +78,7 @@ export default function App() {
           ) : !ready ? (
             <div className="loading"><div className="spinner" /></div>
           ) : (
-            <Routes>
+            <Guard><Routes>
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
               <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/projects" element={<Projects />} />
@@ -81,7 +92,7 @@ export default function App() {
               <Route path="/reports" element={<ReportsHome />} />
               <Route path="/reports/:id" element={<ReportView key={dataVersion} />} />
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
-            </Routes>
+            </Routes></Guard>
           )}
         </div>
       </div>

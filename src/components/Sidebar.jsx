@@ -5,6 +5,7 @@ import { useData } from '../data/hooks.js';
 import { db } from '../data/db.js';
 import { logout } from '../data/storage/apiStore.js';
 import SyncStatus from './SyncStatus.jsx';
+import { useAccess, moduleOfPath } from '../data/access.js';
 
 // Same order as the client's current app (without CRM, Schedule and To-Do, which they do not need).
 export const NAV = [
@@ -23,28 +24,42 @@ export const NAV = [
   { to: '/delete-logs', label: 'Delete Logs', icon: Trash2 },
 ];
 
+// Hides links the role cannot open, and any divider left at an edge or doubled.
+function visibleNav(nav, canSee) {
+  const out = nav.filter((n) => n.divider || canSee(n));
+  return out.filter((n, i) => !n.divider || (i > 0 && i < out.length - 1 && !out[i - 1].divider));
+}
+
 export default function Sidebar() {
   const { data } = useData(['company', 'projects']);
   const [pinsOpen, setPinsOpen] = useState(true);
   const navigate = useNavigate();
   const company = data?.company?.[0];
+  const access = useAccess();
+  const canSee = (n) => access.can(moduleOfPath(n.to) || 'x');
   const pinned = (data?.projects || []).filter((p) => p.pinned);
-  const quick = [
+  const quickAll = [
     { label: 'DPR', icon: ClipboardList, to: '/projects' },
     { label: 'Txn', icon: ArrowLeftRight, to: '/finance?tab=transactions' },
     { label: 'Attend.', icon: CalendarCheck, to: '/team' },
     { label: 'Report', icon: BarChart3, to: '/reports' },
   ];
+  const quick = quickAll.filter(canSee);
 
   return (
     <aside className="sidebar">
-      <Link to="/settings" className="company-switch">
-        {company?.logo ? <img src={company.logo} alt="" /> : <span className="co-avatar">{(company?.name || 'SC').split(' ').map((w) => w[0]).join('').slice(0, 2)}</span>}
-        <span className="co-text"><b>{company?.name || 'Shriji Construction'}</b><small>Admin</small></span>
-        <ChevronDown size={16} />
-      </Link>
+      {(() => {
+        const Wrap = access.can('settings') ? Link : 'div';
+        return (
+          <Wrap {...(access.can('settings') ? { to: '/settings' } : {})} className="company-switch">
+            <span className="co-avatar">{(company?.name || 'SC').split(' ').map((w) => w[0]).join('').slice(0, 2)}</span>
+            <span className="co-text"><b>{company?.name || 'Shriji Construction'}</b><small>{access.roleName}</small></span>
+            {access.can('settings') && <ChevronDown size={16} />}
+          </Wrap>
+        );
+      })()}
       <nav className="side-nav">
-        {NAV.map((n, i) =>
+        {visibleNav(NAV, canSee).map((n, i) =>
           n.divider ? <div key={i} className="side-divider" /> : (
             <NavLink key={n.to} to={n.to} className={({ isActive }) => 'nav-item' + (isActive ? ' active' : '')}>
               <n.icon /> {n.label}

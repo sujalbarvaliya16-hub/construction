@@ -1,6 +1,7 @@
 // Printable documents for one transaction: Invoice, Proforma, RA Bill, bills and payment vouchers.
 // PDF = the browser's print dialog → "Save as PDF". Excel uses SheetJS.
 import * as XLSX from 'xlsx';
+import { downloadCSV } from './export.js';
 import { amountInWords } from '../data/domain.js';
 import { paymentsOfBill } from '../data/txnLogic.js';
 
@@ -185,7 +186,7 @@ export function transactionHTML(txn, data, format = 'PDF', include = DEFAULT_INC
   return html(txn, data, format, include);
 }
 
-export function excelTransaction(txn, data, include = DEFAULT_INCLUDE) {
+function transactionAOA(txn, data, include) {
   const m = model(txn, data, 'Excel');
   const aoa = [
     [m.company.name], [m.company.address || ''], [`GST: ${m.company.gstin || 'N/A'}`], [],
@@ -211,9 +212,21 @@ export function excelTransaction(txn, data, include = DEFAULT_INCLUDE) {
   t('Net amount', txn.amount);
   if (['Sales', 'Expense'].includes(txn.category)) { t('Settled', m.settled); t('Balance due', Math.max(0, txn.amount - m.settled)); }
   aoa.push([], ['Total in words: ' + amountInWords(txn.amount)]);
+  return { aoa, m };
+}
+
+const fileBase = (txn, m) => `${txn.txn_no}_${(m.party.name || 'party').replace(/[^\w]+/g, '_')}`;
+
+export function excelTransaction(txn, data, include = DEFAULT_INCLUDE) {
+  const { aoa, m } = transactionAOA(txn, data, include);
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   ws['!cols'] = [{ wch: 7 }, { wch: 42 }, { wch: 12 }, { wch: 12 }, { wch: 10 }, { wch: 14 }, { wch: 16 }];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, txn.txn_no);
-  XLSX.writeFile(wb, `${txn.txn_no}_${(m.party.name || 'party').replace(/[^\w]+/g, '_')}.xlsx`);
+  XLSX.writeFile(wb, `${fileBase(txn, m)}.xlsx`);
+}
+
+export function csvTransaction(txn, data, include = DEFAULT_INCLUDE) {
+  const { aoa, m } = transactionAOA(txn, data, include);
+  downloadCSV(aoa, `${fileBase(txn, m)}.csv`);
 }

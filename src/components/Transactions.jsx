@@ -5,8 +5,8 @@ import { StatusBadge } from './Cells.jsx';
 import TransactionForm from './TransactionForm.jsx';
 import { isOpenBill, TXN_CATEGORIES, TXN_TYPES, TXN_GROUPS, mbTotal, amountInWords } from '../data/domain.js';
 import { deleteTransaction, paymentsOfBill, billOfPayment, openAdvances, openBillsFor, advanceTypeFor, isAdvance, settleFromAdvance, unlinkPayment } from '../data/txnLogic.js';
-import { printTransaction, excelTransaction, DEFAULT_INCLUDE } from '../utils/invoice.js';
-import { exportExcel } from '../utils/export.js';
+import { printTransaction, excelTransaction, csvTransaction, DEFAULT_INCLUDE } from '../utils/invoice.js';
+import ExportMenu from './ExportMenu.jsx';
 import { useClickOutside } from '../utils/theme.js';
 import { money, date } from '../utils/format.js';
 import { db } from '../data/db.js';
@@ -78,11 +78,11 @@ export default function Transactions({ data, rows, projectId, partyId, showProje
   }, [rows, cat, type, from, to, q, data]);
   const filters = [cat, type, from, to].filter(Boolean).length;
 
-  function exportList() {
+  const exportOpts = () => {
     const columns = [{ key: 'date', label: 'Date', type: 'date' }, { key: 'txn_no', label: 'No.', type: 'text' }, { key: 'type', label: 'Type', type: 'text' }, { key: 'project', label: 'Project', type: 'text' },
       { key: 'party', label: 'Party', type: 'text' }, { key: 'description', label: 'Details', type: 'text' }, { key: 'amount', label: 'Amount', type: 'money' }, { key: 'status', label: 'Status', type: 'text' }];
-    exportExcel({ company: data.company?.[0]?.name, title, filterText: [cat, type, from && 'from ' + from, to && 'to ' + to].filter(Boolean).join(', '), rowCount: list.length, rows: list, columns });
-  }
+    return { company: data.company?.[0]?.name, logo: data.company?.[0]?.logo, title, filterText: [cat, type, from && 'from ' + from, to && 'to ' + to].filter(Boolean).join(', '), rowCount: list.length, rows: list, columns };
+  };
 
   const viewingRow = viewing && data.transactionsById[viewing];
 
@@ -97,7 +97,7 @@ export default function Transactions({ data, rows, projectId, partyId, showProje
           <Search /><input className="input" placeholder="Search party, number…" value={q} onChange={(e) => setQ(e.target.value)} />
         </label>
         <div style={{ flex: 1 }} />
-        <button className="icon-box" title="Download Excel" onClick={exportList}><Download /></button>
+        <ExportMenu build={exportOpts} />
         <NewTxnButton onPick={setAdding} />
       </div>
       {(showFilter || showDates) && (
@@ -191,6 +191,7 @@ const INCLUDE_LABELS = { qty: 'Quantity', unit: 'Unit', rate: 'Rate', amount: 'A
 const FORMATS = [
   { id: 'PDF', note: 'Print or save as PDF' },
   { id: 'Excel', note: 'Spreadsheet file (.xlsx)' },
+  { id: 'CSV', note: 'Plain table for Excel, Sheets, Tally' },
   { id: 'RA Bill', note: 'Previous, this bill and up-to-date qty' },
   { id: 'Proforma', note: 'Quotation-style, no payments' },
 ];
@@ -200,9 +201,10 @@ export function DownloadOptions({ txn, data, onClose }) {
   const [inc, setInc] = useState(DEFAULT_INCLUDE);
   if (!txn) return null;
   const isBill = (txn.items || []).length > 0;
-  const formats = isBill ? FORMATS : FORMATS.filter((f) => f.id === 'PDF' || f.id === 'Excel');
+  const formats = isBill ? FORMATS : FORMATS.filter((f) => ['PDF', 'Excel', 'CSV'].includes(f.id));
   function go() {
     if (format === 'Excel') excelTransaction(txn, data, inc);
+    else if (format === 'CSV') csvTransaction(txn, data, inc);
     else printTransaction(txn, data, format, inc);
     onClose();
   }

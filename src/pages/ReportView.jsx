@@ -280,7 +280,7 @@ function ExportMenu({ includeSummary, setIncludeSummary, onExcel, onCSV, onPrint
             <FileText /><span>CSV<small>For Tally, Google Sheets, other tools</small></span>
           </button>
           <button className="menu-item" onClick={() => run(onPrint)}>
-            <Printer /><span>Print / Save as PDF<small>Choose “Save as PDF” in the print window</small></span>
+            <Printer /><span>PDF<small>Opens the print window — choose “Save as PDF”</small></span>
           </button>
           <div className="menu-sep" />
           <label className="check-row">

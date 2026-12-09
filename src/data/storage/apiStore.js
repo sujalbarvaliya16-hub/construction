@@ -2,10 +2,14 @@
 // The backend keeps the data in Supabase Postgres; the database password never reaches the browser.
 const BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 const TOKEN_KEY = 'bl.token';
+const ROLE_KEY = 'bl.role';
 
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
+// 'admin' or 'staff'. Without an online login (this-browser mode) everyone is the admin.
+export const getRole = () => localStorage.getItem(ROLE_KEY) || 'admin';
 export function logout() {
   localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(ROLE_KEY);
   window.dispatchEvent(new Event('bl:logout'));
 }
 
@@ -17,6 +21,7 @@ export async function login(password) {
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(body.error || `Login failed (${r.status})`);
   localStorage.setItem(TOKEN_KEY, body.token);
+  localStorage.setItem(ROLE_KEY, body.role || 'admin');
   return true;
 }
 
@@ -36,6 +41,10 @@ async function call(method, path, body) {
   if (!r.ok) throw Object.assign(new Error(data?.error || `Server error ${r.status}`), { status: r.status });
   return data;
 }
+
+// Admin only: is a staff password set, and set / change / switch it off (empty password).
+export const staffPasswordSet = () => call('GET', '/_staff-password').then((r) => r.set);
+export const setStaffPassword = (password) => call('PUT', '/_staff-password', { password }).then((r) => r.set);
 
 const enc = encodeURIComponent;
 

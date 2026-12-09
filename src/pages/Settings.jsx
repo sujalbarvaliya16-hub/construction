@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, Upload, RotateCcw, Database, Save, Building2, HardDrive, ImagePlus, PenLine, Trash2, FolderKanban, ArrowLeftRight, Users } from 'lucide-react';
+import { Download, Upload, RotateCcw, Database, Save, Building2, HardDrive, ImagePlus, PenLine, Trash2, Check, ShieldCheck, FolderKanban, ArrowLeftRight, Users } from 'lucide-react';
 import { useData } from '../data/hooks.js';
 import { db, updateRow, createRow, exportAll, importAll, resetDemoData } from '../data/db.js';
 import { PageHeader, Section, Field, Loading } from '../components/ui.jsx';
 import { TABLES } from '../data/tables.js';
 import { todayISO } from '../utils/format.js';
+import { MODULES, staffRole } from '../data/access.js';
+import { staffPasswordSet, setStaffPassword } from '../data/storage/apiStore.js';
 
 const FIELDS = [
   { key: 'name', label: 'Company name', required: true },
@@ -44,10 +46,10 @@ function ImageField({ label, hint, icon: Icon, value, max, onChange, onError }) 
   }
   return (
     <div className="img-field">
-      <div className={'img-preview' + (value ? ' has' : '')}>{value ? <img src={value} alt={label} /> : <Icon />}</div>
+      <div className={'img-preview' + (value ? ' has' : '')}>{value ? <Check /> : <Icon />}</div>
       <div className="img-info">
         <b>{label}</b>
-        <small>{value ? 'Shown on your PDFs. Choose another to replace it.' : hint}</small>
+        <small className={value ? 'img-ok' : ''}>{value ? 'Uploaded — printed on your PDFs only.' : hint}</small>
         <div className="img-btns">
           <button type="button" className="btn btn-sm" onClick={() => input.current.click()}><ImagePlus /> {value ? 'Change' : 'Upload'}</button>
           {value && <button type="button" className="btn btn-sm btn-danger-ghost" onClick={() => onChange('')}><Trash2 /> Remove</button>}
@@ -55,6 +57,75 @@ function ImageField({ label, hint, icon: Icon, value, max, onChange, onError }) 
         <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={pick} />
       </div>
     </div>
+  );
+}
+
+// Two roles: Admin (everything) and one more role with the modules the admin switches on.
+function RolesCard({ company, onSave }) {
+  const online = db.name === 'api';
+  const staff = staffRole(company);
+  const [name, setName] = useState(staff.name);
+  const [mods, setMods] = useState(staff.modules);
+  const [pw, setPw] = useState('');
+  const [pwSet, setPwSet] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState(null);
+  useEffect(() => { if (online) staffPasswordSet().then(setPwSet).catch(() => setPwSet(null)); }, [online]);
+
+  const toggle = (id) => setMods((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
+  const dirty = name !== staff.name || mods.join() !== staff.modules.join();
+  async function save() {
+    await onSave({ ...(company.roles || {}), staff: { name: name.trim() || 'Staff', modules: MODULES.map((m) => m.id).filter((id) => mods.includes(id)) } });
+    setNote('Access saved');
+    setTimeout(() => setNote(null), 2500);
+  }
+  async function savePassword(value) {
+    setBusy(true);
+    try { setPwSet(await setStaffPassword(value)); setPw(''); setNote(value ? 'Password set' : 'Staff login switched off'); setTimeout(() => setNote(null), 2500); }
+    catch (e) { alert(e.message); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <Section title="Roles & access" subtitle="Two roles: Admin sees everything; the second role sees only the modules you choose."
+      actions={dirty ? <button className="btn btn-primary btn-sm" onClick={save}><Save /> Save access</button> : note ? <span className="pill good">{note}</span> : null}>
+      <div className="role-row">
+        <span className="set-ico"><ShieldCheck /></span>
+        <div><b>Admin</b><small>Full access to every module, Settings and backups. Uses the main app password.</small></div>
+        <span className="pill">Fixed</span>
+      </div>
+
+      <div className="role-row second">
+        <span className="set-ico green"><Users /></span>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <label className="role-name"><small>Second role name</small>
+            <input className="input" value={name} maxLength={24} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <div className="role-mods">
+            {MODULES.map((m) => (
+              <label key={m.id} className={'role-mod' + (mods.includes(m.id) ? ' on' : '')}>
+                <input type="checkbox" checked={mods.includes(m.id)} onChange={() => toggle(m.id)} /> {m.label}
+              </label>
+            ))}
+          </div>
+          <small className="muted">Settings is always admin-only. {mods.length === 0 && 'No module is on, so this role can sign in but sees nothing.'}</small>
+        </div>
+      </div>
+
+      {online ? (
+        <div className="role-pass">
+          <b>{name || 'Staff'} password</b>
+          <small>{pwSet === null ? 'Checking…' : pwSet ? 'A password is set. People who sign in with it get the access above.' : 'No password yet, so this role cannot sign in.'}</small>
+          <div className="img-btns">
+            <input className="input" type="text" autoComplete="off" placeholder={pwSet ? 'New password (min. 6 characters)' : 'Choose a password (min. 6 characters)'} value={pw} onChange={(e) => setPw(e.target.value)} style={{ maxWidth: 280 }} />
+            <button className="btn btn-sm btn-primary" disabled={busy || pw.length < 6} onClick={() => savePassword(pw)}>{pwSet ? 'Change password' : 'Set password'}</button>
+            {pwSet && <button className="btn btn-sm btn-danger-ghost" disabled={busy} onClick={() => confirm('Switch off sign-in for this role?') && savePassword('')}>Switch off</button>}
+          </div>
+        </div>
+      ) : (
+        <p className="muted" style={{ fontSize: 12.5, margin: '12px 0 0' }}>Passwords and roles work when the app is connected to the online server (the live site). In this-browser mode everyone is the admin.</p>
+      )}
+    </Section>
   );
 }
 
@@ -84,6 +155,12 @@ export default function Settings() {
     if (next.id) await updateRow('company', next.id, { [key]: value });
     else { const row = await createRow('company', next); setCompany(row || next); }
     flash(value ? 'Picture saved' : 'Picture removed');
+  }
+
+  async function saveRoles(roles) {
+    setCompany({ ...company, roles });
+    if (company.id) await updateRow('company', company.id, { roles });
+    else { const row = await createRow('company', { ...company, roles }); setCompany(row || { ...company, roles }); }
   }
 
   async function backup() {
@@ -117,7 +194,7 @@ export default function Settings() {
 
       <Section title="Company" subtitle="Shown on reports, exports and printed PDFs" actions={<button className="btn btn-primary btn-sm" onClick={saveCompany}><Save /> Save</button>}>
         <div className="set-company">
-          <div className="set-logo">{company.logo ? <img src={company.logo} alt="" /> : <Building2 />}</div>
+          <div className="set-logo"><Building2 /></div>
           <div>
             <b>{company.name || 'Your company'}</b>
             <span>{[company.phone, company.gstin && `GSTIN ${company.gstin}`].filter(Boolean).join(' · ') || 'Add phone and GSTIN below'}</span>
@@ -133,6 +210,8 @@ export default function Settings() {
             onChange={(v) => saveImage('signature', v)} onError={(m) => alert(m)} />
         </div>
       </Section>
+
+      <RolesCard company={company} onSave={saveRoles} />
 
       <Section title="Your data" subtitle={db.name === 'local' ? 'Saved in this browser only. Download a backup to keep it safe or move it.' : 'Saved online and kept on this device for speed.'}>
         <div className="set-stats">

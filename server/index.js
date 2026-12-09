@@ -129,23 +129,34 @@ function postgresStore(url) {
 const store = DATABASE_URL ? postgresStore(DATABASE_URL) : memoryStore();
 
 // ---------------- login token ----------------
-// A signed "expires-at" stamp. No user table yet: one shared app password.
+// A signed "expires-at + role" stamp. Two roles: "admin" (full access) and "staff" (the second role,
+// limited to the modules the admin switched on). The admin password is APP_PASSWORD; the staff password
+// is set by the admin inside the app and kept here only as a salted hash.
 const sign = (s) => crypto.createHmac('sha256', AUTH_SECRET).update(s).digest('base64url');
-function makeToken() {
+function makeToken(role) {
   const exp = String(Date.now() + Number(TOKEN_DAYS) * 864e5);
-  return `${exp}.${sign(exp)}`;
+  return `${exp}.${role}.${sign(`${exp}.${role}`)}`;
 }
-function validToken(token) {
-  const [exp, sig] = String(token || '').split('.');
-  if (!exp || !sig) return false;
-  const good = sign(exp);
-  if (sig.length !== good.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(good))) return false;
-  return Number(exp) > Date.now();
+// Returns the role for a good token, or null.
+function roleOfToken(token) {
+  const [exp, role, sig] = String(token || '').split('.');
+  if (!exp || !role || !sig || !['admin', 'staff'].includes(role)) return null;
+  const good = sign(`${exp}.${role}`);
+  if (sig.length !== good.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(good))) return null;
+  return Number(exp) > Date.now() ? role : null;
 }
 function samePassword(a, b) {
   const x = crypto.createHash('sha256').update(String(a)).digest();
   const y = crypto.createHash('sha256').update(String(b)).digest();
   return crypto.timingSafeEqual(x, y);
+}
+// Staff password: scrypt hash with a random salt, kept in a private table that the API never lists.
+const hashPassword = (pw, salt = crypto.randomBytes(16).toString('hex')) => ({ salt, hash: crypto.scryptSync(String(pw), salt, 32).toString('hex') });
+async function staffPasswordMatches(pw) {
+  const rec = await store.get('_auth', 'staff');
+  if (!rec?.hash) return false;
+  const { hash } = hashPassword(pw, rec.salt);
+  return crypto.timingSafeEqual(Buffer.from(hash), Buffer.from(rec.hash));
 }
 
 // ---------------- app ----------------
@@ -165,29 +176,53 @@ app.get('/api/health', async (_req, res) => {
   }
 });
 
+function wrapAsync(fn) { return (req, res) => fn(req, res).catch((e) => { console.error(e); res.status(500).json({ error: e.message }); }); }
+
 // Slow down password guessing: 10 tries per 15 minutes per IP.
 const tries = new Map();
-app.post('/api/login', (req, res) => {
+app.post('/api/login', wrapAsync(async (req, res) => {
   const ip = req.headers['x-forwarded-for']?.split(',')[0] || req.socket.remoteAddress;
   const now = Date.now();
   const t = (tries.get(ip) || []).filter((x) => now - x < 15 * 60e3);
   if (t.length >= 10) return res.status(429).json({ error: 'Too many tries. Wait 15 minutes.' });
-  if (!samePassword(req.body?.password || '', APP_PASSWORD)) {
+  const pw = req.body?.password || '';
+  let role = null;
+  if (samePassword(pw, APP_PASSWORD)) role = 'admin';
+  else if (pw && (await staffPasswordMatches(pw))) role = 'staff';
+  if (!role) {
     tries.set(ip, [...t, now]);
     return res.status(401).json({ error: 'Wrong password' });
   }
   tries.delete(ip);
-  res.json({ token: makeToken() });
-});
+  res.json({ token: makeToken(role), role });
+}));
 
 const api = express.Router();
 api.use((req, res, next) => {
   const token = (req.headers.authorization || '').replace(/^Bearer /, '');
-  if (!validToken(token)) return res.status(401).json({ error: 'Please log in' });
+  const role = roleOfToken(token);
+  if (!role) return res.status(401).json({ error: 'Please log in' });
+  req.role = role;
+  // Staff can work in the modules the admin allows, but cannot change company settings or replace whole tables.
+  if (role === 'staff' && req.method !== 'GET' && (req.method === 'PUT' || req.path.split('/')[1] === 'company')) {
+    return res.status(403).json({ error: 'Only an admin can do this' });
+  }
   next();
 });
 api.param('table', (req, res, next, table) => (TABLES.has(table) ? next() : res.status(404).json({ error: `Unknown table ${table}` })));
 const wrap = (fn) => (req, res) => fn(req, res).catch((e) => { console.error(e); res.status(500).json({ error: e.message }); });
+
+// Admin only: set, change or switch off the staff password.
+const adminOnly = (req, res, next) => (req.role === 'admin' ? next() : res.status(403).json({ error: 'Only an admin can do this' }));
+api.get('/_staff-password', adminOnly, wrap(async (_req, res) => res.json({ set: !!(await store.get('_auth', 'staff'))?.hash })));
+api.put('/_staff-password', adminOnly, wrap(async (req, res) => {
+  const pw = String(req.body?.password || '');
+  if (!pw) { await store.remove('_auth', 'staff'); return res.json({ set: false }); }
+  if (pw.length < 6) return res.status(400).json({ error: 'Use at least 6 characters' });
+  if (samePassword(pw, APP_PASSWORD)) return res.status(400).json({ error: 'Choose a different password from the admin one' });
+  await store.insert('_auth', { id: 'staff', ...hashPassword(pw) });
+  res.json({ set: true });
+}));
 
 api.get('/empty', wrap(async (_req, res) => res.json({ empty: (await store.count('projects')) === 0 && (await store.count('company')) === 0 })));
 api.get('/:table', wrap(async (req, res) => res.json(await store.list(req.params.table))));

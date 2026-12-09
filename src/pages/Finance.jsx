@@ -3,7 +3,7 @@ import { Plus, Download } from 'lucide-react';
 import { useData, useTabParam, nextNumber } from '../data/hooks.js';
 import { createRow, updateRow, deleteRow } from '../data/db.js';
 import { moneySummary, PARTY_TYPES, partyStatus, PARTY_STATUSES } from '../data/domain.js';
-import { exportExcel } from '../utils/export.js';
+import ExportMenu from '../components/ExportMenu.jsx';
 import { PageHeader, Tabs, FormDrawer, ListTable, Loading, Drawer } from '../components/ui.jsx';
 import { KpiCards, StatusBadge } from '../components/Cells.jsx';
 import Transactions, { ProjectMoneyCards } from '../components/Transactions.jsx';
@@ -64,11 +64,11 @@ export default function Finance() {
 
   if (!data) return <Loading />;
   const shownParties = v.parties.filter((p) => (!partyType || p.type === partyType) && (!status || p.status === status));
-  function exportParties() {
+  const exportParties = () => {
     const columns = [{ key: 'name', label: 'Party', type: 'text' }, { key: 'pid', label: 'ID', type: 'text' }, { key: 'type', label: 'Type', type: 'text' }, { key: 'phone', label: 'Phone', type: 'text' },
       { key: 'debit', label: 'Debit', type: 'money' }, { key: 'credit', label: 'Credit', type: 'money' }, { key: 'balance', label: 'Balance', type: 'money' }, { key: 'status', label: 'Status', type: 'text' }];
-    exportExcel({ company: data.company[0]?.name, title: 'Party balances', filterText: [partyType, status].filter(Boolean).join(', '), rowCount: shownParties.length, rows: shownParties, columns });
-  }
+    return { company: data.company[0]?.name, logo: data.company[0]?.logo, title: 'Party balances', filterText: [partyType, status].filter(Boolean).join(', '), rowCount: shownParties.length, rows: shownParties, columns };
+  };
 
   const tabs = [
     { id: 'parties', label: 'Parties', count: data.parties.length },
@@ -113,7 +113,7 @@ export default function Finance() {
                 <option value="">All statuses</option>
                 {PARTY_STATUSES.map((t) => <option key={t}>{t}</option>)}
               </select>
-              <button className="btn" onClick={exportParties} title="Export to Excel"><Download /></button>
+              <ExportMenu build={exportParties} className="btn" />
               <button className="btn btn-primary" onClick={() => setForm({ kind: 'party' })}><Plus /> New party</button>
             </>
           }
