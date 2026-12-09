@@ -49,3 +49,8 @@ Open http://localhost:5180
 
 Add an object to one of `src/reports/defs/*.js` with `id, group, title, description, tables, build, columns, filters, cards, charts`
 (optionally `summary` for a grouped table). It appears on the Reports page automatically.
+
+## Going live
+
+Frontend on **Vercel**, backend (`server/`) on **Render**, data in **Supabase**.
+See [DEPLOY.md](DEPLOY.md) for every setting and environment variable.
