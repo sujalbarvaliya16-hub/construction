@@ -49,7 +49,7 @@ function ImageField({ label, hint, icon: Icon, value, max, onChange, onError }) 
       <div className={'img-preview' + (value ? ' has' : '')}>{value ? <Check /> : <Icon />}</div>
       <div className="img-info">
         <b>{label}</b>
-        <small className={value ? 'img-ok' : ''}>{value ? 'Uploaded — printed on your PDFs only.' : hint}</small>
+        <small className={value ? 'img-ok' : ''}>{value ? 'Uploaded successfully. It prints on your PDFs only.' : hint}</small>
         <div className="img-btns">
           <button type="button" className="btn btn-sm" onClick={() => input.current.click()}><ImagePlus /> {value ? 'Change' : 'Upload'}</button>
           {value && <button type="button" className="btn btn-sm btn-danger-ghost" onClick={() => onChange('')}><Trash2 /> Remove</button>}
