@@ -96,6 +96,7 @@ function Report({ def }) {
 
   const nActive = activeFilterCount(def, filters);
   const company = data?.company?.[0]?.name || 'Company';
+  const logo = data?.company?.[0]?.logo;
   const filterSummary = def.filters
     .map((f) => {
       const l = f.type === 'date' ? dateLabel(filters[f.key]) : selectLabel(filters[f.key]);
@@ -126,9 +127,12 @@ function Report({ def }) {
   return (
     <div className={'page' + (includeSummary ? '' : ' hide-summary-print')}>
       <div className="print-head">
-        <div>
-          <h2>{company}</h2>
-          <div className="small">{def.title}</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          {logo && <img src={logo} alt="" className="print-logo" />}
+          <div>
+            <h2>{company}</h2>
+            <div className="small">{def.title}</div>
+          </div>
         </div>
         <div className="small" style={{ textAlign: 'right' }}>
           Generated {fmtDate(todayISO())} · {tableRows.length} rows

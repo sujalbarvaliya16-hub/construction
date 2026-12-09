@@ -136,6 +136,8 @@ function html(txn, data, format, inc) {
   .meas { font-size: 10px; color: #555; margin-top: 3px; line-height: 1.45; }
   .words { margin-top: 14px; } .words b { display: block; margin-bottom: 2px; }
   .foot { display: grid; grid-template-columns: 1fr 220px; gap: 24px; margin-top: 18px; line-height: 1.5; }
+  .sig + div { margin-top: 4px; }
+  .sig { max-height: 60px; max-width: 200px; margin-top: 6px; object-fit: contain; }
   .sign { text-align: right; padding-top: 40px; } .sign div { border-top: 1px solid #999; padding-top: 4px; margin-top: 36px; }
   .note { margin-top: 10px; color: #444; }
   .pagefoot { margin-top: 24px; font-size: 9.5px; color: #888; text-align: center; border-top: 1px solid #eee; padding-top: 6px; }
@@ -155,7 +157,7 @@ function html(txn, data, format, inc) {
   <div class="foot">
     <div>${txn.terms ? `<h4>Terms &amp; Conditions</h4>${esc(txn.terms)}<br><br>` : ''}${txn.category === 'Sales' && company.bank_details ? `<h4>Bank Details</h4>${esc(company.bank_details)}` : ''}
       ${txn.category === 'Expense' && party.account_no ? `<h4>Vendor Bank</h4>${esc(party.bank_name || '')} · A/c ${esc(party.account_no)} · IFSC ${esc(party.ifsc || '')}` : ''}</div>
-    <div class="sign">For ${esc(company.name)}<div>Authorised Signatory</div></div>
+    <div class="sign">For ${esc(company.name)}${company.signature ? `<br><img class="sig" src="${company.signature}" alt="">` : ''}<div>Authorised Signatory</div></div>
   </div>
   ${inc.header ? `<div class="pagefoot">${esc(company.name)} · ${esc(m.title)} ${esc(txn.txn_no)} · printed ${d(new Date().toISOString())}</div>` : ''}
 </body></html>`;

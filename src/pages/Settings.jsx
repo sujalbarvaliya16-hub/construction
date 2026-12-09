@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, Upload, RotateCcw, Database, Save, Building2, HardDrive, FolderKanban, ArrowLeftRight, Users } from 'lucide-react';
+import { Download, Upload, RotateCcw, Database, Save, Building2, HardDrive, ImagePlus, PenLine, Trash2, FolderKanban, ArrowLeftRight, Users } from 'lucide-react';
 import { useData } from '../data/hooks.js';
 import { db, updateRow, createRow, exportAll, importAll, resetDemoData } from '../data/db.js';
 import { PageHeader, Section, Field, Loading } from '../components/ui.jsx';
@@ -12,6 +12,51 @@ const FIELDS = [
   { key: 'phone', label: 'Phone', half: true },
   { key: 'gstin', label: 'GSTIN', half: true },
 ];
+
+
+// Reads a picture, shrinks it (so it stays small in the database) and returns a data URL.
+// PNG keeps a transparent background, which suits a logo or a signature on a white page.
+function readImage(file, max) {
+  return new Promise((resolve, reject) => {
+    if (!file.type.startsWith('image/')) return reject(new Error('Please choose an image file (PNG or JPG).'));
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL(file.type === 'image/jpeg' ? 'image/jpeg' : 'image/png', 0.9));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not read this image.')); };
+    img.src = url;
+  });
+}
+
+function ImageField({ label, hint, icon: Icon, value, max, onChange, onError }) {
+  const input = useRef(null);
+  async function pick(e) {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    try { onChange(await readImage(f, max)); } catch (err) { onError(err.message); }
+  }
+  return (
+    <div className="img-field">
+      <div className={'img-preview' + (value ? ' has' : '')}>{value ? <img src={value} alt={label} /> : <Icon />}</div>
+      <div className="img-info">
+        <b>{label}</b>
+        <small>{value ? 'Shown on your PDFs. Choose another to replace it.' : hint}</small>
+        <div className="img-btns">
+          <button type="button" className="btn btn-sm" onClick={() => input.current.click()}><ImagePlus /> {value ? 'Change' : 'Upload'}</button>
+          {value && <button type="button" className="btn btn-sm btn-danger-ghost" onClick={() => onChange('')}><Trash2 /> Remove</button>}
+        </div>
+        <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={pick} />
+      </div>
+    </div>
+  );
+}
 
 export default function Settings() {
   const { data } = useData(TABLES);
@@ -30,6 +75,15 @@ export default function Settings() {
     if (company.id) await updateRow('company', company.id, company);
     else await createRow('company', company);
     flash('Company details saved');
+  }
+
+  // Pictures are saved at once, so they are never lost if Save is forgotten.
+  async function saveImage(key, value) {
+    const next = { ...company, [key]: value };
+    setCompany(next);
+    if (next.id) await updateRow('company', next.id, { [key]: value });
+    else { const row = await createRow('company', next); setCompany(row || next); }
+    flash(value ? 'Picture saved' : 'Picture removed');
   }
 
   async function backup() {
@@ -71,6 +125,12 @@ export default function Settings() {
         </div>
         <div className="form-grid">
           {FIELDS.map((f) => <Field key={f.key} field={f} value={company[f.key]} onChange={(v) => setCompany({ ...company, [f.key]: v })} />)}
+        </div>
+        <div className="img-fields">
+          <ImageField label="Company logo" hint="Printed at the top of invoices, bills and reports." icon={Building2} max={400} value={company.logo}
+            onChange={(v) => saveImage('logo', v)} onError={(m) => alert(m)} />
+          <ImageField label="Signature" hint="Printed above “Authorised Signatory” on invoices and vouchers." icon={PenLine} max={500} value={company.signature}
+            onChange={(v) => saveImage('signature', v)} onError={(m) => alert(m)} />
         </div>
       </Section>
 
