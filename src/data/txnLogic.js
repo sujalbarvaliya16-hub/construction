@@ -83,10 +83,13 @@ export async function saveTransaction(row, data, editing = null) {
   return saved;
 }
 
-// Expense paid on the spot: record the payment too, linked to the bill.
-export async function payNow(bill, data, { payment_method, bank_account_id }) {
+// Paid / received on the spot: record the payment too, linked to the bill.
+// Sales bills get a Payment In, expense bills a Payment Out. `amount` defaults to the whole bill.
+export async function payNow(bill, data, { payment_method, bank_account_id, pay_amount }) {
+  const amount = r2(Math.min(bill.amount, Number(pay_amount) > 0 ? Number(pay_amount) : bill.amount));
+  if (amount <= 0) return null;
   return saveTransaction({
-    type: 'Payment Out', category: 'Payment', date: bill.date, project_id: bill.project_id, party_id: bill.party_id, amount: bill.amount, subtotal: bill.amount,
+    type: bill.category === 'Sales' ? 'Payment In' : 'Payment Out', category: 'Payment', date: bill.date, project_id: bill.project_id, party_id: bill.party_id, amount, subtotal: amount,
     payment_method, bank_account_id: bank_account_id || null, bill_id: bill.id, description: `Against ${bill.txn_no}`, items: [],
   }, { ...data, transactions: [...data.transactions, bill] });
 }

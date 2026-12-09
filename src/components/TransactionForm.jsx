@@ -163,6 +163,10 @@ export default function TransactionForm({ open, onClose, data, projectId, defaul
     );
   }
 
+  // Sales and expense bills can record the money received / paid at the moment they are created.
+  const canPayNow = !editTxn && ['Sales', 'Expense'].includes(def.category) && ['bill', 'expense'].includes(def.kind);
+  const isSalesBill = def.category === 'Sales';
+
   async function save() {
     const req = [{ key: 'date', label: 'Date', required: true }];
     if (def.kind !== 'mine') req.push({ key: 'project_id', label: 'Project', required: true });
@@ -177,6 +181,10 @@ export default function TransactionForm({ open, onClose, data, projectId, defaul
     if (!isBill && !(num(v.amount) > 0)) errs.amount = 'Enter an amount above zero';
     if (['p2p', 'journal'].includes(def.kind) && v.party_id && v.party_id === v.to_party_id) errs.to_party_id = 'Pick two different parties';
     if (def.kind === 'transfer' && v.project_id === v.to_project_id) errs.to_project_id = 'Pick a different project';
+    if (canPayNow && v.paid_now) {
+      const net = def.kind === 'expense' ? expenseTotals.net : totals.net;
+      if (num(v.pay_amount) < 0 || num(v.pay_amount) > net + 0.005) errs.pay_amount = `Cannot be more than the bill (${money(net)})`;
+    }
     setErrors(errs);
     if (Object.keys(errs).length || saving) return;
     setSaving(true);
@@ -215,7 +223,7 @@ export default function TransactionForm({ open, onClose, data, projectId, defaul
 
     try {
       const saved = await saveTransaction(row, data, editTxn);
-      if (!editTxn && def.category === 'Expense' && v.paid_now) await payNow(saved, data, v);
+      if (!editTxn && canPayNow && v.paid_now) await payNow(saved, data, v);
       onClose();
     } finally {
       setSaving(false);
@@ -455,17 +463,26 @@ export default function TransactionForm({ open, onClose, data, projectId, defaul
           {def.category === 'Expense' && (
             <Field field={{ key: 'cost_code_id', label: 'Cost code', type: 'select', half: true, options: data.cost_codes.map((c) => ({ value: c.id, label: c.parent_id ? `  ↳ ${c.name}` : c.name })) }} value={v.cost_code_id} onChange={(x) => set('cost_code_id', x)} />
           )}
-          {def.category === 'Expense' && !editTxn && (
-            <>
-              <Field field={{ key: 'paid_now', label: 'Already paid (also records the payment)', type: 'checkbox' }} value={v.paid_now} onChange={(x) => set('paid_now', x)} />
-              {v.paid_now && (
-                <>
-                  <Field field={{ key: 'payment_method', label: 'Paid by', type: 'select', options: PAY_METHODS, half: true }} value={v.payment_method} onChange={(x) => set('payment_method', x)} />
-                  <Field field={{ key: 'bank_account_id', label: 'From account', type: 'select', options: accountOptions, half: true }} value={v.bank_account_id} onChange={(x) => set('bank_account_id', x)} />
-                </>
-              )}
-            </>
-          )}
+          {canPayNow && (() => {
+            const net = def.kind === 'expense' ? expenseTotals.net : totals.net;
+            const paying = v.pay_amount === '' || v.pay_amount == null ? net : Math.min(num(v.pay_amount), net);
+            return (
+              <div className="pay-now">
+                <Field field={{ key: 'paid_now', label: isSalesBill ? 'Payment received now (also records a Payment In)' : 'Payment made now (also records a Payment Out)', type: 'checkbox' }} value={v.paid_now} onChange={(x) => set('paid_now', x)} />
+                {v.paid_now && (
+                  <>
+                    <Field field={{ key: 'pay_amount', label: isSalesBill ? 'Amount received' : 'Amount paid', type: 'number', half: true, placeholder: `Full ${money(net)}` }} value={v.pay_amount ?? ''} onChange={(x) => set('pay_amount', x)} error={errors.pay_amount} />
+                    <Field field={{ key: 'payment_method', label: isSalesBill ? 'Received by' : 'Paid by', type: 'select', options: PAY_METHODS, half: true }} value={v.payment_method} onChange={(x) => set('payment_method', x)} />
+                    <Field field={{ key: 'bank_account_id', label: isSalesBill ? 'Into account' : 'From account', type: 'select', options: accountOptions, half: true }} value={v.bank_account_id} onChange={(x) => set('bank_account_id', x)} />
+                    <div className="pay-summary">
+                      <span>{isSalesBill ? 'Received' : 'Paid'} <b>{money(paying)}</b></span>
+                      <span>Balance {paying >= net - 0.005 ? <b className="settled">settled</b> : <b>{money(net - paying)} still due</b>}</span>
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          })()}
           <Field field={{ key: 'description', label: 'Note', type: 'textarea', placeholder: 'Optional' }} value={v.description} onChange={(x) => set('description', x)} />
         </div>
       )}

@@ -316,3 +316,10 @@ a.bal-card:hover { border-color: var(--brand); }
 .pill.good { background: var(--good-bg); color: var(--good); }
 
 .role-passes { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; }
+
+/* ---- Payment at creation ---- */
+.pay-now { grid-column: 1 / -1; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pay-now > * { grid-column: 1 / -1; }
+.pay-now > .half, .pay-now .field.half { grid-column: auto; }
+.pay-summary { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 8px 10px; border-radius: 8px; background: #fff; border: 1px dashed var(--border-strong); font-size: 13px; color: var(--text-2); }
+.pay-summary b { color: var(--text); } .pay-summary b.settled { color: var(--good); }
