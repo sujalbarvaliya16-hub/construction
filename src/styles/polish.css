@@ -20,8 +20,9 @@ html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
 
 /* Gentle page entrance */
 @media (prefers-reduced-motion: no-preference) {
-  .content > .page, .content > div > .page { animation: page-in .28s var(--ease) both; }
-  @keyframes page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .content > .page, .content > div > .page { animation: page-in .22s ease-out backwards; }
+  /* opacity only: a transform here would trap position:fixed drawers and dialogs inside the page */
+  @keyframes page-in { from { opacity: 0; } to { opacity: 1; } }
 }
 
 /* Page title */
@@ -85,7 +86,7 @@ a.list-row:hover, button.list-row:hover { background: #f7f5fe !important; }
 .drawer { box-shadow: -18px 0 48px -12px rgba(30, 20, 96, .22); }
 .drawer-foot { box-shadow: 0 -6px 16px -12px rgba(30, 20, 96, .25); }
 .modal { border-radius: 12px; }
-.drawer-backdrop, .modal-backdrop { background: rgba(20, 16, 48, .42); backdrop-filter: blur(2px); }
+.drawer-backdrop, .modal-backdrop { background: rgba(20, 16, 48, .42); }
 .toast { border-radius: 10px; padding: 11px 16px; font-weight: 500; animation: toast-in .25s var(--ease) both; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
