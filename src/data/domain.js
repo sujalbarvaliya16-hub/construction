@@ -98,24 +98,16 @@ export const LIBRARIES = [
   { kind: 'workforce', label: 'Workforce Library', noun: 'labour type', fields: ['name', 'rate'] },
 ];
 
-// Measurement book: which boxes count for each unit. Anything not listed uses all four.
-const MB_DIMS = {
-  nos: ['nos'], pt: ['nos'], job: ['nos'],
-  rmt: ['nos', 'length'], mtr: ['nos', 'length'],
-  sqft: ['nos', 'length', 'width'], sqm: ['nos', 'length', 'width'],
-  cft: ['nos', 'length', 'width', 'height'], cum: ['nos', 'length', 'width', 'height'], brass: ['nos', 'length', 'width', 'height'],
-};
-export const mbDims = (unit) => MB_DIMS[unit] || ['nos', 'length', 'width', 'height'];
+// Measurement book: Qty = Nos × Length × Width × Height, multiplying only the boxes that are filled
+// (an empty box is skipped). So a floor is L × W, a wall is L × H, a beam is L × W × H.
+export const MB_FIELDS = ['nos', 'length', 'width', 'height'];
 // 1 brass = 100 cft, so a brass item is measured in feet and divided by 100.
 export const mbDivisor = (unit) => (unit === 'brass' ? 100 : 1);
+const filled = (x) => x !== '' && x !== null && x !== undefined;
 
-// One measurement line: multiply the boxes that count for the unit (a blank box = 1).
-// Deduct lines count negative.
 export function mbQty(m, unit) {
-  const dims = mbDims(unit);
-  const f = (x) => (x === '' || x === null || x === undefined ? 1 : Number(x) || 0);
-  const any = dims.some((k) => m[k] !== '' && m[k] !== null && m[k] !== undefined);
-  const q = any ? dims.reduce((p, k) => p * f(m[k]), 1) / mbDivisor(unit) : 0;
+  const used = MB_FIELDS.filter((k) => filled(m[k]));
+  const q = used.length ? used.reduce((p, k) => p * (Number(m[k]) || 0), 1) / mbDivisor(unit) : 0;
   return Math.round((m.deduct ? -q : q) * 1000) / 1000;
 }
 export const mbTotal = (rows = [], unit) => Math.round(rows.reduce((a, m) => a + mbQty(m, unit), 0) * 1000) / 1000;

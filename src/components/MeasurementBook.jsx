@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Plus, MinusSquare, Trash2, X } from 'lucide-react';
-import { mbQty, mbTotal, mbDims, mbDivisor } from '../data/domain.js';
+import { mbQty, mbTotal, mbDivisor, MB_FIELDS } from '../data/domain.js';
 import { todayISO } from '../utils/format.js';
 
 export const LOCATIONS = ['Ground Floor', 'First Floor', 'Second Floor', 'Third Floor', 'Terrace', 'Parking', 'Hall', 'Kitchen', 'Bedroom 1', 'Bedroom 2', 'Bedroom 3', 'Toilet Block', 'Staircase', 'Lift', 'Compound', 'Elevation'];
@@ -26,19 +26,11 @@ export default function MeasurementBook({ open, title, unit, rows: initial, date
 
   if (!open) return null;
   const set = (i, k, v) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
-  // Only the boxes that count for this unit are shown (nos → Nos; rmt → Nos × Length; sqft → Nos × L × W; cft → all four).
-  const dims = mbDims(unit);
+  // All four boxes are shown; Qty multiplies only the ones filled in.
+  const dims = MB_FIELDS;
   const q = (r) => mbQty(r, unit);
   const total = mbTotal(rows, unit);
-  const save = () => onSave(
-    rows.filter((r) => q(r) !== 0 || r.description).map((r) => {
-      const keep = { ...r, qty: q(r) };
-      Object.keys(LABELS).forEach((k) => { if (!dims.includes(k)) keep[k] = ''; });
-      return keep;
-    }),
-    total,
-    day
-  );
+  const save = () => onSave(rows.filter((r) => q(r) !== 0 || r.description).map((r) => ({ ...r, qty: q(r) })), total, day);
   const locations = [...new Set([...LOCATIONS, ...rows.map((r) => r.location).filter(Boolean)])];
 
   return (
@@ -63,7 +55,7 @@ export default function MeasurementBook({ open, title, unit, rows: initial, date
           </div>
 
           <div className="mb-formula">
-            Qty = {dims.map((k) => LABELS[k]).join(' × ')}{mbDivisor(unit) > 1 ? ` ÷ ${mbDivisor(unit)}` : ''}{unit ? ` (${unit})` : ''}
+            Qty = Nos × Length × Width × Height — only the boxes you fill are multiplied{mbDivisor(unit) > 1 ? `, ÷ ${mbDivisor(unit)} for ${unit}` : ''}.
           </div>
           <div className="mb-grid" data-dims={dims.length} style={{ '--dims': dims.length }}>
             <div className="mb-row mb-row-head">
