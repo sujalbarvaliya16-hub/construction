@@ -175,8 +175,36 @@ a.bal-card:hover { border-color: var(--brand); }
 .drawer-head.accent { border-bottom: 4px solid var(--brand); align-items: center; padding: 14px 18px; }
 .drawer-head.accent h2 { font-size: 15px; font-weight: 600; letter-spacing: .02em; }
 .drawer-head.accent p { font-size: 11.5px; text-transform: none; }
-.login-page { min-height: 100vh; display: grid; place-items: center; background: linear-gradient(135deg, #1e1460, #5b3fd6); padding: 20px; }
-.login-card { width: 100%; max-width: 380px; background: #fff; border-radius: 12px; padding: 32px 28px; display: grid; gap: 12px; justify-items: center; box-shadow: var(--shadow-pop); }
-.login-card h1 { margin: 6px 0 0; font-size: 20px; font-weight: 600; }
-.login-card p { margin: 0 0 8px; color: var(--text-3); font-size: 13px; }
-.login-card .field { width: 100%; display: grid; gap: 6px; }
+
+/* ---- login (split blue layout) ---- */
+.login-split { min-height: 100vh; display: grid; grid-template-columns: 45fr 55fr; background: #fff; font-family: 'Inter', 'Poppins', system-ui, sans-serif; }
+.login-hero { position: relative; overflow: hidden; color: #fff; padding: 56px 60px; display: flex; flex-direction: column;
+  background: linear-gradient(160deg, #1b2f5e 0%, #233f86 55%, #3150c9 100%); }
+.login-brand { display: flex; align-items: center; gap: 14px; position: relative; z-index: 1; }
+.login-logo { width: 50px; height: 50px; border-radius: 8px; background: #4a63e8; display: grid; place-items: center; font-weight: 700; font-size: 20px; }
+.login-brand b { display: block; font-size: 17px; font-weight: 600; }
+.login-brand small { display: block; font-size: 14px; color: #c8d3f5; margin-top: 2px; }
+.login-pitch { margin: auto 0; position: relative; z-index: 1; max-width: 560px; }
+.login-pitch h1 { font-size: 38px; line-height: 1.25; font-weight: 600; margin: 0 0 36px; letter-spacing: -.01em; }
+.login-pitch ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 24px; }
+.login-pitch li { display: flex; gap: 20px; align-items: center; }
+.login-ico { width: 50px; height: 50px; flex: none; border-radius: 8px; background: rgba(255,255,255,.12); display: grid; place-items: center; }
+.login-ico svg { width: 21px; height: 21px; }
+.login-pitch li b { display: block; font-size: 16.5px; font-weight: 600; }
+.login-pitch li span { display: block; font-size: 16px; color: #c8d3f5; margin-top: 3px; }
+.login-rings { position: absolute; right: -170px; bottom: -150px; width: 600px; height: 600px; color: rgba(255,255,255,.13); pointer-events: none; }
+.login-side { display: grid; place-items: center; padding: 40px 24px; }
+.login-form { width: 100%; max-width: 480px; }
+.login-form h2 { font-size: 30px; font-weight: 600; color: #132144; margin: 0 0 8px; }
+.login-form > p { color: #5b6886; font-size: 16.5px; margin: 0 0 32px; }
+.login-form label { display: block; font-size: 14.5px; font-weight: 500; color: #132144; margin-bottom: 8px; }
+.login-pw { position: relative; margin-bottom: 20px; }
+.login-pw input { width: 100%; height: 50px; border: 1px solid #e2e6ef; border-radius: 8px; padding: 0 48px 0 14px; font: inherit; font-size: 15px; color: #132144; background: #fff; box-shadow: 0 1px 2px rgba(19,33,68,.04); }
+.login-pw input:focus { outline: none; border-color: #4361ee; box-shadow: 0 0 0 3px rgba(67,97,238,.15); }
+.login-pw button { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border: 0; background: none; color: #5b6886; cursor: pointer; display: grid; place-items: center; }
+.login-pw button svg { width: 18px; height: 18px; }
+.login-error { color: #d92d20; font-size: 14px; margin: -8px 0 14px; }
+.login-submit { width: 100%; height: 50px; border: 0; border-radius: 8px; background: #4361ee; color: #fff; font: inherit; font-size: 16px; font-weight: 500; cursor: pointer; box-shadow: 0 8px 20px -8px rgba(67,97,238,.6); }
+.login-submit:hover { background: #3651d8; }
+.login-submit:disabled { opacity: .65; cursor: default; }
+@media (max-width: 900px) { .login-split { grid-template-columns: 1fr; } .login-hero { padding: 32px 24px; min-height: auto; } .login-pitch { margin: 32px 0 8px; } .login-pitch h1 { font-size: 28px; } .login-rings { display: none; } }
