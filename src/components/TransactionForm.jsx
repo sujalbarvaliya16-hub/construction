@@ -374,7 +374,13 @@ export default function TransactionForm({ open, onClose, data, projectId, defaul
                 <div className="line line-head"><span>Item / work</span><span>Qty</span><span>Unit</span><span>Rate ₹</span><span style={{ textAlign: 'right' }}>Amount</span><span /></div>
                 {lines.map((l, i) => (
                   <div key={i} className="line">
-                    <input className="input" list="txn-items" placeholder="Type or pick an item" value={l.name || ''} onChange={(e) => setLine(i, 'name', e.target.value)} />
+                    <input className="input" list="txn-items" placeholder="Type or pick an item" value={l.name || ''} onChange={(e) => {
+                      const val = e.target.value;
+                      setLine(i, 'name', val);
+                      // Picking a library item measured by size (sqft, cft, rmt…) opens the Measurement Book at once.
+                      const s = suggestions.find((x) => x.name === val);
+                      if (s && MEASURED_UNITS.includes(s.unit) && !l.measurements?.length && !num(l.qty)) setMb(i);
+                    }} />
                     <input className="input" placeholder="Qty" aria-label="Qty" type="number" step="any" value={l.qty} onChange={(e) => setLine(i, 'qty', e.target.value)} />
                     <select className="input" value={l.unit} onChange={(e) => { const u = e.target.value; setLine(i, 'unit', u); if (MEASURED_UNITS.includes(u) && !l.measurements?.length) setMb(i); }}>{UNITS.map((u) => <option key={u}>{u}</option>)}</select>
                     <input className="input" placeholder="Rate ₹" aria-label="Rate ₹" type="number" step="any" value={l.rate} onChange={(e) => setLine(i, 'rate', e.target.value)} />
