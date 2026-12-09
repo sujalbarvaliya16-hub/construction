@@ -6,7 +6,7 @@ import { PageHeader, Section, Field, Loading } from '../components/ui.jsx';
 import { TABLES } from '../data/tables.js';
 import { todayISO } from '../utils/format.js';
 import { MODULES, staffRole } from '../data/access.js';
-import { staffPasswordSet, setStaffPassword } from '../data/storage/apiStore.js';
+import { passwordStatus, setRolePassword } from '../data/storage/apiStore.js';
 
 const FIELDS = [
   { key: 'name', label: 'Company name', required: true },
@@ -60,17 +60,37 @@ function ImageField({ label, hint, icon: Icon, value, max, onChange, onError }) 
   );
 }
 
+function PasswordBox({ title, set, loading, setText, unsetText, offLabel, offAsk, onSave }) {
+  const [pw, setPw] = useState('');
+  const [show, setShow] = useState(false);
+  const [busy, setBusy] = useState(false);
+  async function run(v) {
+    setBusy(true);
+    try { await onSave(v); setPw(''); } catch (e) { alert(e.message); } finally { setBusy(false); }
+  }
+  return (
+    <div className="role-pass">
+      <b>{title}</b>
+      <small>{loading ? 'Checking…' : set ? setText : unsetText}</small>
+      <div className="img-btns">
+        <input className="input" type={show ? 'text' : 'password'} autoComplete="new-password" placeholder="New password (min. 6 characters)" value={pw} onChange={(e) => setPw(e.target.value)} style={{ maxWidth: 260 }} />
+        <button type="button" className="btn btn-sm" onClick={() => setShow(!show)}>{show ? 'Hide' : 'Show'}</button>
+        <button type="button" className="btn btn-sm btn-primary" disabled={busy || pw.length < 6} onClick={() => run(pw)}>{set ? 'Change' : 'Set'}</button>
+        {set && <button type="button" className="btn btn-sm btn-danger-ghost" disabled={busy} onClick={() => confirm(offAsk) && run('')}>{offLabel}</button>}
+      </div>
+    </div>
+  );
+}
+
 // Two roles: Admin (everything) and one more role with the modules the admin switches on.
 function RolesCard({ company, onSave }) {
   const online = db.name === 'api';
   const staff = staffRole(company);
   const [name, setName] = useState(staff.name);
   const [mods, setMods] = useState(staff.modules);
-  const [pw, setPw] = useState('');
-  const [pwSet, setPwSet] = useState(null);
-  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState(null); // { admin, staff } — which passwords were chosen in the app
   const [note, setNote] = useState(null);
-  useEffect(() => { if (online) staffPasswordSet().then(setPwSet).catch(() => setPwSet(null)); }, [online]);
+  useEffect(() => { if (online) passwordStatus().then(setStatus).catch(() => setStatus(null)); }, [online]);
 
   const toggle = (id) => setMods((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
   const dirty = name !== staff.name || mods.join() !== staff.modules.join();
@@ -79,11 +99,11 @@ function RolesCard({ company, onSave }) {
     setNote('Access saved');
     setTimeout(() => setNote(null), 2500);
   }
-  async function savePassword(value) {
-    setBusy(true);
-    try { setPwSet(await setStaffPassword(value)); setPw(''); setNote(value ? 'Password set' : 'Staff login switched off'); setTimeout(() => setNote(null), 2500); }
-    catch (e) { alert(e.message); }
-    finally { setBusy(false); }
+  async function savePassword(role, value) {
+    const set = await setRolePassword(role, value); // throws with the server's message
+    setStatus((st) => ({ ...(st || {}), [role]: set }));
+    setNote(value ? 'Password saved' : role === 'staff' ? 'Login switched off' : 'Back to the server password');
+    setTimeout(() => setNote(null), 2500);
   }
 
   return (
@@ -113,14 +133,15 @@ function RolesCard({ company, onSave }) {
       </div>
 
       {online ? (
-        <div className="role-pass">
-          <b>{name || 'Staff'} password</b>
-          <small>{pwSet === null ? 'Checking…' : pwSet ? 'A password is set. People who sign in with it get the access above.' : 'No password yet, so this role cannot sign in.'}</small>
-          <div className="img-btns">
-            <input className="input" type="text" autoComplete="off" placeholder={pwSet ? 'New password (min. 6 characters)' : 'Choose a password (min. 6 characters)'} value={pw} onChange={(e) => setPw(e.target.value)} style={{ maxWidth: 280 }} />
-            <button className="btn btn-sm btn-primary" disabled={busy || pw.length < 6} onClick={() => savePassword(pw)}>{pwSet ? 'Change password' : 'Set password'}</button>
-            {pwSet && <button className="btn btn-sm btn-danger-ghost" disabled={busy} onClick={() => confirm('Switch off sign-in for this role?') && savePassword('')}>Switch off</button>}
-          </div>
+        <div className="role-passes">
+          <PasswordBox title="Admin password" set={status?.admin} loading={status === null}
+            setText="You chose this password in the app. The server's own APP_PASSWORD still works as a spare key."
+            unsetText="Using the password saved on the server (APP_PASSWORD). Choose a new one here to change it."
+            offLabel="Back to server password" offAsk="Go back to the password saved on the server?" onSave={(v) => savePassword('admin', v)} />
+          <PasswordBox title={`${name || 'Staff'} password`} set={status?.staff} loading={status === null}
+            setText="People who sign in with it get the access above."
+            unsetText="No password yet, so this role cannot sign in."
+            offLabel="Switch off" offAsk="Switch off sign-in for this role?" onSave={(v) => savePassword('staff', v)} />
         </div>
       ) : (
         <p className="muted" style={{ fontSize: 12.5, margin: '12px 0 0' }}>Passwords and roles work when the app is connected to the online server (the live site). In this-browser mode everyone is the admin.</p>

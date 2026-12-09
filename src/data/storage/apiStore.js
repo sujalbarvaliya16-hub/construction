@@ -42,9 +42,10 @@ async function call(method, path, body) {
   return data;
 }
 
-// Admin only: is a staff password set, and set / change / switch it off (empty password).
-export const staffPasswordSet = () => call('GET', '/_staff-password').then((r) => r.set);
-export const setStaffPassword = (password) => call('PUT', '/_staff-password', { password }).then((r) => r.set);
+// Admin only: which passwords were chosen in the app ({ admin, staff }), and set / change / clear one.
+// Clearing the staff password switches that login off; clearing the admin one goes back to the server's APP_PASSWORD.
+export const passwordStatus = () => call('GET', '/_passwords');
+export const setRolePassword = (role, password) => call('PUT', `/_password/${role}`, { password }).then((r) => r.set);
 
 const enc = encodeURIComponent;
 

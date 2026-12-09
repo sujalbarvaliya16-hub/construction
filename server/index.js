@@ -152,8 +152,8 @@ function samePassword(a, b) {
 }
 // Staff password: scrypt hash with a random salt, kept in a private table that the API never lists.
 const hashPassword = (pw, salt = crypto.randomBytes(16).toString('hex')) => ({ salt, hash: crypto.scryptSync(String(pw), salt, 32).toString('hex') });
-async function staffPasswordMatches(pw) {
-  const rec = await store.get('_auth', 'staff');
+async function storedPasswordMatches(role, pw) {
+  const rec = await store.get('_auth', role);
   if (!rec?.hash) return false;
   const { hash } = hashPassword(pw, rec.salt);
   return crypto.timingSafeEqual(Buffer.from(hash), Buffer.from(rec.hash));
@@ -187,8 +187,9 @@ app.post('/api/login', wrapAsync(async (req, res) => {
   if (t.length >= 10) return res.status(429).json({ error: 'Too many tries. Wait 15 minutes.' });
   const pw = req.body?.password || '';
   let role = null;
-  if (samePassword(pw, APP_PASSWORD)) role = 'admin';
-  else if (pw && (await staffPasswordMatches(pw))) role = 'staff';
+  // APP_PASSWORD always works as the admin recovery key, even after the admin picks a new password in Settings.
+  if (samePassword(pw, APP_PASSWORD) || (pw && (await storedPasswordMatches('admin', pw)))) role = 'admin';
+  else if (pw && (await storedPasswordMatches('staff', pw))) role = 'staff';
   if (!role) {
     tries.set(ip, [...t, now]);
     return res.status(401).json({ error: 'Wrong password' });
@@ -214,16 +215,27 @@ const wrap = (fn) => (req, res) => fn(req, res).catch((e) => { console.error(e);
 
 // Admin only: set, change or switch off the staff password.
 const adminOnly = (req, res, next) => (req.role === 'admin' ? next() : res.status(403).json({ error: 'Only an admin can do this' }));
-api.get('/_staff-password', adminOnly, wrap(async (_req, res) => res.json({ set: !!(await store.get('_auth', 'staff'))?.hash })));
-api.put('/_staff-password', adminOnly, wrap(async (req, res) => {
+api.get('/_passwords', adminOnly, wrap(async (_req, res) => res.json({
+  admin: !!(await store.get('_auth', 'admin'))?.hash,
+  staff: !!(await store.get('_auth', 'staff'))?.hash,
+})));
+api.put('/_password/:role', adminOnly, wrap(async (req, res) => {
+  const role = req.params.role;
+  if (!['admin', 'staff'].includes(role)) return res.status(404).json({ error: 'Unknown role' });
   const pw = String(req.body?.password || '');
-  if (!pw) { await store.remove('_auth', 'staff'); return res.json({ set: false }); }
+  if (!pw) {
+    // Empty: staff login off; admin falls back to the APP_PASSWORD set on the server.
+    await store.remove('_auth', role);
+    return res.json({ set: false });
+  }
   if (pw.length < 6) return res.status(400).json({ error: 'Use at least 6 characters' });
-  if (samePassword(pw, APP_PASSWORD)) return res.status(400).json({ error: 'Choose a different password from the admin one' });
-  await store.insert('_auth', { id: 'staff', ...hashPassword(pw) });
+  const other = role === 'admin' ? 'staff' : 'admin';
+  if ((await storedPasswordMatches(other, pw)) || (role === 'staff' && samePassword(pw, APP_PASSWORD))) {
+    return res.status(400).json({ error: 'Admin and the second role need different passwords' });
+  }
+  await store.insert('_auth', { id: role, ...hashPassword(pw) });
   res.json({ set: true });
 }));
-
 api.get('/empty', wrap(async (_req, res) => res.json({ empty: (await store.count('projects')) === 0 && (await store.count('company')) === 0 })));
 api.get('/:table', wrap(async (req, res) => res.json(await store.list(req.params.table))));
 api.get('/:table/:id', wrap(async (req, res) => res.json(await store.get(req.params.table, req.params.id))));
