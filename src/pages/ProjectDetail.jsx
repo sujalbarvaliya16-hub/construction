@@ -1,0 +1,261 @@
+import { useMemo, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import { Plus, Pencil } from 'lucide-react';
+import { useData, useTabParam, nextNumber } from '../data/hooks.js';
+import { createRow, updateRow, deleteRow } from '../data/db.js';
+import { moneySummary, projectProgress, stockByMaterial, TASK_STATUSES, UNITS, partyStatus } from '../data/domain.js';
+import { PageHeader, Tabs, Section, FormDrawer, ListTable, Loading, ProgressBar, Empty } from '../components/ui.jsx';
+import { KpiCards, StatusBadge } from '../components/Cells.jsx';
+import Transactions, { ProjectMoneyCards } from '../components/Transactions.jsx';
+import PaymentRequests from '../components/PaymentRequests.jsx';
+import ProjectHeader, { initials } from '../components/ProjectHeader.jsx';
+import ProjectDashboard from '../components/ProjectDashboard.jsx';
+import SubconTab from '../components/Subcon.jsx';
+import AttendanceSheet from '../components/Attendance.jsx';
+import { ledgerRows, balanceStatus, nameOf } from '../reports/common.js';
+import { money, date, todayISO } from '../utils/format.js';
+import { CORE } from './Dashboard.jsx';
+import { projectFields } from './Projects.jsx';
+
+const TABLES = [...CORE, 'tasks', 'progress_entries', 'materials', 'material_requests', 'material_receipts', 'material_usage', 'attendance', 'payment_requests'];
+
+export default function ProjectDetail() {
+  const { id } = useParams();
+  const { data } = useData(TABLES);
+  const [rawTab, setTab] = useTabParam('dashboard');
+  const tab = { overview: 'dashboard', transactions: 'transaction', tasks: 'boq', progress: 'task', materials: 'material', parties: 'party' }[rawTab] || rawTab;
+  const [txnView, setTxnView] = useState('transactions');
+  const [taskView, setTaskView] = useState('tasks');
+  const [partyType, setPartyType] = useState('');
+  const [form, setForm] = useState(null); // { kind, row }
+
+  const p = data?.projectsById[id];
+  const v = useMemo(() => {
+    if (!data || !p) return null;
+    const txns = data.transactions.filter((t) => t.project_id === id);
+    const tasks = data.tasks.filter((t) => t.project_id === id);
+    return {
+      txns,
+      tasks: tasks.map((t) => ({ ...t, progress: t.boq_qty ? (t.done_qty / t.boq_qty) * 100 : 0, boq_value: t.boq_qty * t.rate, billed_value: (t.billed_qty || 0) * t.rate, late: t.status !== 'Completed' && t.end_date < todayISO() })),
+      money: moneySummary(data.transactions, id),
+      progress: projectProgress(data.tasks, id),
+      dpr: data.progress_entries.filter((e) => e.project_id === id).map((e) => ({ ...e, task: nameOf(data.tasksById, e.task_id), unit: nameOf(data.tasksById, e.task_id, 'unit') })),
+      stock: stockByMaterial(data, id).filter((s) => s.received || s.used),
+      requests: data.material_requests.filter((r) => r.project_id === id).flatMap((r) => r.items.map((i, k) => ({ id: r.id + k, req: r, mr_no: r.mr_no, date: r.date, status: r.status, material: nameOf(data.materialsById, i.material_id), qty: i.qty, unit: nameOf(data.materialsById, i.material_id, 'unit') }))),
+      parties: (() => {
+        const m = {};
+        ledgerRows({ ...data, transactions: txns }).forEach((l) => {
+          m[l.party] = m[l.party] || { id: l.party, party: l.party, party_type: l.party_type, debit: 0, credit: 0 };
+          m[l.party].debit += l.debit;
+          m[l.party].credit += l.credit;
+        });
+        return Object.values(m).map((x) => ({ ...x, balance: x.debit - x.credit, status: partyStatus(x.party_type, x.debit - x.credit) }));
+      })(),
+    };
+  }, [data, p, id]);
+
+  if (!data) return <Loading />;
+  if (!p) return <div className="page card"><Empty title="Project not found" /></div>;
+
+  const taskOptions = v.tasks.map((t) => ({ value: t.id, label: `${t.name} (${t.unit})` }));
+  const materials = data.materials.map((m) => ({ value: m.id, label: `${m.name} (${m.unit})` }));
+
+  const forms = {
+    project: { title: 'Edit project', fields: projectFields(data), save: (x) => updateRow('projects', id, { ...x, budget: Number(x.budget) || 0 }), remove: async () => { await deleteRow('projects', id); history.back(); } },
+    task: {
+      title: form?.row ? 'Edit task' : 'New BOQ task',
+      fields: [
+        { key: 'name', label: 'Task / BOQ item', required: true },
+        { key: 'unit', label: 'Unit', type: 'select', options: UNITS, half: true, required: true },
+        { key: 'status', label: 'Status', type: 'select', options: TASK_STATUSES, half: true, required: true },
+        { key: 'boq_qty', label: 'BOQ quantity', type: 'number', half: true, required: true },
+        { key: 'rate', label: 'Rate (to client)', type: 'money', half: true, required: true },
+        { key: 'start_date', label: 'Start', type: 'date', half: true, required: true },
+        { key: 'end_date', label: 'Planned end', type: 'date', half: true, required: true },
+        { key: 'budget_labour', label: 'Labour budget', type: 'money', half: true },
+        { key: 'budget_material', label: 'Material budget', type: 'money', half: true },
+      ],
+      initial: form?.row || { unit: 'sqft', status: 'Not Started', start_date: todayISO() },
+      save: (x) => form?.row
+        ? updateRow('tasks', form.row.id, x)
+        : createRow('tasks', { ...x, project_id: id, done_qty: 0, billed_qty: 0, actual_labour: 0, actual_material: 0, actual_end_date: null, budget_labour: x.budget_labour || 0, budget_material: x.budget_material || 0 }),
+      remove: form?.row ? () => deleteRow('tasks', form.row.id) : null,
+    },
+    dpr: {
+      title: 'Add daily progress',
+      subtitle: 'The quantity is added to the task’s work done',
+      fields: [
+        { key: 'date', label: 'Date', type: 'date', required: true, half: true },
+        { key: 'workers', label: 'Labour on site', type: 'number', half: true },
+        { key: 'task_id', label: 'Task', type: 'select', options: taskOptions, required: true },
+        { key: 'qty', label: 'Quantity done today', type: 'number', required: true },
+        { key: 'remarks', label: 'Remarks', type: 'textarea' },
+      ],
+      initial: { date: todayISO() },
+      save: async (x) => {
+        await createRow('progress_entries', { ...x, project_id: id, qty: Number(x.qty), workers: Number(x.workers) || 0, created_by: data.users[0]?.id });
+        const t = data.tasksById[x.task_id];
+        const done = t.done_qty + Number(x.qty);
+        await updateRow('tasks', t.id, { done_qty: done, status: done >= t.boq_qty ? 'Completed' : 'In Progress', actual_end_date: done >= t.boq_qty ? x.date : t.actual_end_date });
+      },
+    },
+    request: {
+      title: 'Request material',
+      fields: [
+        { key: 'date', label: 'Date', type: 'date', required: true, half: true },
+        { key: 'qty', label: 'Quantity', type: 'number', required: true, half: true },
+        { key: 'material_id', label: 'Material', type: 'select', options: materials, required: true },
+      ],
+      initial: { date: todayISO() },
+      save: (x) => createRow('material_requests', { mr_no: nextNumber(data.material_requests, 'mr_no', 'MR'), project_id: id, date: x.date, requested_by: data.users[0]?.id, status: 'Pending', items: [{ material_id: x.material_id, qty: Number(x.qty), approved_qty: Number(x.qty) }] }),
+    },
+    usage: {
+      title: 'Record material used',
+      fields: [
+        { key: 'date', label: 'Date', type: 'date', required: true, half: true },
+        { key: 'qty', label: 'Quantity used', type: 'number', required: true, half: true },
+        { key: 'material_id', label: 'Material', type: 'select', options: materials, required: true },
+        { key: 'task_id', label: 'Used for task', type: 'select', options: taskOptions },
+      ],
+      initial: { date: todayISO() },
+      save: (x) => createRow('material_usage', { ...x, project_id: id, qty: Number(x.qty), task_id: x.task_id || null }),
+    },
+  };
+  const f = form && forms[form.kind];
+
+  return (
+    <div className="page">
+      <ProjectHeader project={p} projects={data.projects} tab={tab} onTab={setTab} onEdit={() => setForm({ kind: 'project' })} />
+
+      {tab === 'dashboard' && <ProjectDashboard data={data} project={p} />}
+
+      {tab === 'transaction' && (txnView === 'transactions'
+        ? <><ProjectMoneyCards data={data} projectId={id} /><Transactions data={data} rows={v.txns} projectId={id} showProject={false} title={`${p.name} transactions`} left={<div className="sub-tabs"><button className={'sub-tab' + (txnView === 'transactions' ? ' on' : '')} onClick={() => setTxnView('transactions')}>Transactions</button><button className={'sub-tab' + (txnView === 'requests' ? ' on' : '')} onClick={() => setTxnView('requests')}>Payment Requests</button></div>} /></>
+        : <PaymentRequests data={data} projectId={id} left={<div className="sub-tabs"><button className={'sub-tab' + (txnView === 'transactions' ? ' on' : '')} onClick={() => setTxnView('transactions')}>Transactions</button><button className={'sub-tab' + (txnView === 'requests' ? ' on' : '')} onClick={() => setTxnView('requests')}>Payment Requests</button></div>} />)}
+
+      {tab === 'subcon' && <SubconTab data={data} projectId={id} />}
+
+      {tab === 'boq' && (
+        <ListTable
+          rows={v.tasks}
+          defaultSort={{ key: 'start_date', dir: 'asc' }}
+          onEdit={(r) => setForm({ kind: 'task', row: r })}
+          onDelete={(r) => deleteRow('tasks', r.id)}
+          toolbar={<button className="btn btn-primary" onClick={() => setForm({ kind: 'task' })}><Plus /> BOQ Item</button>}
+          columns={[
+            { key: 'sno', label: 'S.No.', sortable: false, render: (r) => v.tasks.indexOf(r) + 1 },
+            { key: 'name', label: 'Item', wrap: true },
+            { key: 'unit', label: 'Unit' },
+            { key: 'boq_qty', label: 'BOQ Qty', type: 'number' },
+            { key: 'rate', label: 'Rate', type: 'money' },
+            { key: 'boq_value', label: 'BOQ Value', type: 'money' },
+            { key: 'progress', label: 'Physical Progress', render: (r) => <ProgressBar value={r.progress} /> },
+            { key: 'billed_qty', label: 'Billed Qty', type: 'number' },
+            { key: 'billed_value', label: 'Billed Value', type: 'money' },
+          ]}
+        />
+      )}
+
+      {tab === 'task' && <div className="toolbar-row"><div className="sub-tabs"><button className={'sub-tab' + (taskView === 'tasks' ? ' on' : '')} onClick={() => setTaskView('tasks')}>Tasks</button><button className={'sub-tab' + (taskView === 'dpr' ? ' on' : '')} onClick={() => setTaskView('dpr')}>Daily Progress (DPR)</button></div></div>}
+      {tab === 'task' && taskView === 'tasks' && (
+        <ListTable
+          rows={v.tasks}
+          defaultSort={{ key: 'start_date', dir: 'asc' }}
+          onEdit={(r) => setForm({ kind: 'task', row: r })}
+          onDelete={(r) => deleteRow('tasks', r.id)}
+          toolbar={<button className="btn btn-primary" onClick={() => setForm({ kind: 'task' })}><Plus /> Task</button>}
+          columns={[
+            { key: 'name', label: 'Task', wrap: true },
+            { key: 'start_date', label: 'Start', type: 'date' },
+            { key: 'end_date', label: 'End', type: 'date' },
+            { key: 'done_qty', label: 'Work done', type: 'number', render: (r) => `${r.done_qty} / ${r.boq_qty} ${r.unit}` },
+            { key: 'progress', label: 'Progress', render: (r) => <ProgressBar value={r.progress} tone={r.late ? 'bad' : undefined} /> },
+            { key: 'status', label: 'Status', render: (r) => <StatusBadge value={r.late ? 'Running late' : r.status} /> },
+          ]}
+        />
+      )}
+      {tab === 'task' && taskView === 'dpr' && (
+        <ListTable
+          rows={v.dpr}
+          defaultSort={{ key: 'date', dir: 'desc' }}
+          onDelete={(r) => deleteRow('progress_entries', r.id)}
+          toolbar={<button className="btn btn-primary" onClick={() => setForm({ kind: 'dpr' })} disabled={!v.tasks.length}><Plus /> Add today’s progress</button>}
+          columns={[
+            { key: 'date', label: 'Date', type: 'date' },
+            { key: 'task', label: 'Task', wrap: true },
+            { key: 'qty', label: 'Qty done', type: 'number', render: (r) => `${r.qty} ${r.unit || ''}` },
+            { key: 'workers', label: 'Labour', type: 'number' },
+            { key: 'remarks', label: 'Remarks', wrap: true },
+          ]}
+        />
+      )}
+
+      {tab === 'material' && (
+        <div className="grid-2">
+          <Section title="Stock on this site" actions={<button className="btn btn-sm" onClick={() => setForm({ kind: 'usage' })}><Plus /> Record usage</button>} flush>
+            <ListTable compact rows={v.stock} defaultSort={{ key: 'value', dir: 'desc' }} columns={[
+              { key: 'material', label: 'Material', wrap: true },
+              { key: 'received', label: 'In', type: 'number' },
+              { key: 'used', label: 'Used', type: 'number' },
+              { key: 'stock', label: 'Left', type: 'number', render: (r) => `${Math.round(r.stock * 100) / 100} ${r.unit}` },
+              { key: 'level', label: 'Level', type: 'status' },
+            ]} />
+          </Section>
+          <Section title="Material requests" actions={<button className="btn btn-sm btn-primary" onClick={() => setForm({ kind: 'request' })}><Plus /> Request</button>} flush>
+            <ListTable compact rows={v.requests} defaultSort={{ key: 'date', dir: 'desc' }} columns={[
+              { key: 'date', label: 'Date', type: 'date' },
+              { key: 'mr_no', label: 'No.' },
+              { key: 'material', label: 'Material', wrap: true },
+              { key: 'qty', label: 'Qty', type: 'number', render: (r) => `${r.qty} ${r.unit}` },
+              { key: 'status', label: 'Status', type: 'status' },
+            ]} />
+          </Section>
+        </div>
+      )}
+
+      {tab === 'attendance' && <AttendanceSheet data={data} projectId={id} />}
+
+      {tab === 'party' && (() => {
+        const rows = v.parties.filter((r) => !partyType || r.party_type === partyType);
+        const advPaid = rows.filter((r) => r.status === 'Advance Paid').reduce((a, r) => a + r.balance, 0);
+        const toPay = -rows.filter((r) => r.status === 'To Pay').reduce((a, r) => a + r.balance, 0);
+        const toRecv = rows.filter((r) => r.status === 'To Receive').reduce((a, r) => a + r.balance, 0);
+        const COLORS = ['#16a34a', '#f59e0b', '#5b3fd6', '#e11d48', '#0ea5e9', '#a855f7'];
+        return (
+          <>
+            <div className="toolbar-row">
+              <select className="input select-sm" value={partyType} onChange={(e) => setPartyType(e.target.value)} aria-label="Type"><option value="">Type</option>{[...new Set(v.parties.map((r) => r.party_type))].map((t) => <option key={t}>{t}</option>)}</select>
+              <div style={{ flex: 1 }} />
+              <div className="mini-card"><small>Advance Paid</small><b>{money(advPaid)}</b></div>
+              <div className="mini-card"><small>To Receive</small><b>{money(toRecv)}</b></div>
+              <div className="mini-card pink"><small>To Pay</small><b>{money(toPay)}</b></div>
+            </div>
+            <ListTable
+              rows={rows}
+              defaultSort={{ key: 'balance', dir: 'desc' }}
+              columns={[
+                { key: 'party', label: 'Party Details', wrap: true, render: (r) => <span className="party-cell"><span className="party-avatar" style={{ background: COLORS[r.party.length % COLORS.length] }}>{initials(r.party)}</span>{r.party}</span> },
+                { key: 'party_type', label: 'Type', render: (r) => <span className={'type-chip' + (r.party_type === 'Client' || r.party_type === 'Investor' ? '' : /Contractor/.test(r.party_type) ? ' contractor' : ' vendor')}>{r.party_type}</span> },
+                { key: 'balance', label: 'Balance (₹)', type: 'money', render: (r) => money(Math.abs(r.balance)) },
+                { key: 'status', label: 'Status', type: 'status' },
+              ]}
+            />
+          </>
+        );
+      })()}
+
+      {f && (
+        <FormDrawer
+          open
+          title={f.title}
+          subtitle={f.subtitle}
+          fields={f.fields}
+          initial={f.initial || (form.kind === 'project' ? p : {})}
+          onClose={() => setForm(null)}
+          onSubmit={f.save}
+          onDelete={f.remove || undefined}
+        />
+      )}
+    </div>
+  );
+}
