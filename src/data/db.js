@@ -13,11 +13,25 @@ const SOURCE = import.meta.env.VITE_DATA_SOURCE;
 // Server stores sit behind a cache on this device: changes show at once and are sent in the background.
 export const db = SOURCE === 'api' ? cachedStore(apiStore) : SOURCE === 'supabase' ? cachedStore(supabaseStore) : localStore;
 
-// Loads the demo data the first time the app opens on this browser.
-// On the server, a brand-new database also gets the demo data once, so every page has something to show.
-// Use Settings → Backup / Restore to load your real data instead.
+// A brand-new database starts clean: only company details, the admin user, the cost-code list
+// and a Cash account, so forms work. No sample projects, parties or entries.
+export function buildStarterData() {
+  const seed = buildSeedData();
+  return {
+    company: seed.company,
+    users: seed.users.slice(0, 1),
+    cost_codes: seed.cost_codes,
+    bank_accounts: seed.bank_accounts.filter((b) => b.type === 'Cash'),
+  };
+}
+
+// First time the app opens on an empty database, load the clean starter data (not the demo data).
+// The demo data is still available from Settings → Reset to demo data (this-browser mode only).
 export async function ensureData() {
-  if (await db.isEmpty()) await resetDemoData();
+  if (!(await db.isEmpty())) return;
+  const data = buildStarterData();
+  for (const t of TABLES) await db.replaceAll(t, data[t] || []);
+  notifyChange('*');
 }
 
 export async function resetDemoData() {
