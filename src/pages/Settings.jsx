@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, Upload, RotateCcw, Database, Save } from 'lucide-react';
+import { Download, Upload, RotateCcw, Database, Save, Building2, HardDrive, FolderKanban, ArrowLeftRight, Users } from 'lucide-react';
 import { useData } from '../data/hooks.js';
 import { db, updateRow, createRow, exportAll, importAll, resetDemoData } from '../data/db.js';
 import { PageHeader, Section, Field, Loading } from '../components/ui.jsx';
@@ -62,36 +62,44 @@ export default function Settings() {
       <PageHeader title="Settings" subtitle="Company details and your data." />
 
       <Section title="Company" subtitle="Shown on reports, exports and printed PDFs" actions={<button className="btn btn-primary btn-sm" onClick={saveCompany}><Save /> Save</button>}>
+        <div className="set-company">
+          <div className="set-logo">{company.logo ? <img src={company.logo} alt="" /> : <Building2 />}</div>
+          <div>
+            <b>{company.name || 'Your company'}</b>
+            <span>{[company.phone, company.gstin && `GSTIN ${company.gstin}`].filter(Boolean).join(' · ') || 'Add phone and GSTIN below'}</span>
+          </div>
+        </div>
         <div className="form-grid">
           {FIELDS.map((f) => <Field key={f.key} field={f} value={company[f.key]} onChange={(v) => setCompany({ ...company, [f.key]: v })} />)}
         </div>
       </Section>
 
-      <Section title="Data storage" subtitle={db.name === 'local' ? 'Data is saved in this browser only. Use backups to move it or keep it safe.' : 'Data is saved in Supabase.'}>
-        <dl className="kv" style={{ marginBottom: 16 }}>
-          <dt>Where data is saved</dt><dd><span className="pill"><Database size={13} /> {db.name === 'local' ? 'This browser (localStorage)' : 'Supabase'}</span></dd>
-          {db.name === 'local' && <><dt>Space used</dt><dd>{size.toLocaleString('en-IN')} KB of about 5,000 KB</dd></>}
-          <dt>Projects · transactions</dt><dd>{data.projects.length} · {data.transactions.length.toLocaleString('en-IN')}</dd>
-        </dl>
-        <div className="inline-form">
-          <button className="btn" onClick={backup}><Download /> Download backup</button>
-          <button className="btn" onClick={() => file.current.click()}><Upload /> Restore from backup</button>
-          <input ref={file} type="file" accept="application/json" hidden onChange={restore} />
+      <Section title="Your data" subtitle={db.name === 'local' ? 'Saved in this browser only. Download a backup to keep it safe or move it.' : 'Saved online and kept on this device for speed.'}>
+        <div className="set-stats">
+          <div className="set-stat"><span className="set-ico"><Database /></span><div><small>Saved in</small><b>{db.name === 'local' ? 'This browser' : 'Online database'}</b></div></div>
+          {db.name === 'local' && <div className="set-stat"><span className="set-ico"><HardDrive /></span><div><small>Space used</small><b>{size.toLocaleString('en-IN')} KB <em>of ~5,000</em></b></div></div>}
+          <div className="set-stat"><span className="set-ico"><FolderKanban /></span><div><small>Projects</small><b>{data.projects.length}</b></div></div>
+          <div className="set-stat"><span className="set-ico"><ArrowLeftRight /></span><div><small>Transactions</small><b>{data.transactions.length.toLocaleString('en-IN')}</b></div></div>
+          <div className="set-stat"><span className="set-ico"><Users /></span><div><small>Parties</small><b>{data.parties.length}</b></div></div>
+        </div>
+
+        <div className="set-actions">
+          <button className="set-action" onClick={backup}>
+            <span className="set-ico green"><Download /></span>
+            <span><b>Download backup</b><small>Save all data as one file on this computer</small></span>
+          </button>
+          <button className="set-action" onClick={() => file.current.click()}>
+            <span className="set-ico"><Upload /></span>
+            <span><b>Restore from backup</b><small>Replace the data with a backup file</small></span>
+          </button>
           {db.name === 'local' && (
-            <button className="btn btn-danger-ghost" onClick={async () => { if (confirm('Replace all data with fresh demo data? Your changes will be lost.')) { await resetDemoData(); flash('Demo data reloaded'); } }}>
-              <RotateCcw /> Reset to demo data
+            <button className="set-action danger" onClick={async () => { if (confirm('Replace all data with fresh demo data? Your changes will be lost.')) { await resetDemoData(); flash('Demo data reloaded'); } }}>
+              <span className="set-ico red"><RotateCcw /></span>
+              <span><b>Reset to demo data</b><small>Start again with the sample projects</small></span>
             </button>
           )}
+          <input ref={file} type="file" accept="application/json" hidden onChange={restore} />
         </div>
-      </Section>
-
-      <Section title="Move to Supabase" subtitle="When you are ready for a shared online database">
-        <ol style={{ margin: 0, paddingLeft: 18, color: 'var(--text-2)', display: 'grid', gap: 6 }}>
-          <li>Create a project on supabase.com.</li>
-          <li>Open its SQL editor and run the file <code>supabase/schema.sql</code> from this project.</li>
-          <li>Copy <code>.env.example</code> to <code>.env</code> and fill in <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code>, and set <code>VITE_DATA_SOURCE=supabase</code>.</li>
-          <li>Restart the app. To bring your current data along, download a backup here first, then restore it after switching.</li>
-        </ol>
       </Section>
       {msg && <div className="toast">{msg}</div>}
     </div>

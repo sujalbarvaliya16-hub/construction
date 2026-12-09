@@ -261,3 +261,26 @@ a.bal-card:hover { border-color: var(--brand); }
 .line-desc textarea { width: 100%; min-height: 54px; resize: vertical; }
 
 .mb-formula { font-size: 12.5px; color: var(--text-3); margin: -4px 0 10px; }
+
+/* ---- Settings page ---- */
+.set-company { display: flex; align-items: center; gap: 14px; padding: 12px 14px; margin-bottom: 18px; border-radius: 10px; background: linear-gradient(135deg, #f4f1ff, #fbfaff); border: 1px solid #e6e0fb; }
+.set-company b { display: block; font-size: 15.5px; font-weight: 600; }
+.set-company span { font-size: 12.5px; color: var(--text-3); }
+.set-logo { width: 46px; height: 46px; flex: none; border-radius: 10px; display: grid; place-items: center; overflow: hidden; color: #fff; background: linear-gradient(135deg, #8b6cf6, #5b3fd6); }
+.set-logo img { width: 100%; height: 100%; object-fit: cover; }
+.set-logo svg { width: 22px; height: 22px; }
+.set-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 18px; }
+.set-stat { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: #fff; min-width: 0; }
+.set-stat small { display: block; font-size: 12px; color: var(--text-3); }
+.set-stat b { font-size: 15px; font-weight: 600; white-space: nowrap; }
+.set-stat em { font-style: normal; font-weight: 400; font-size: 12px; color: var(--text-3); }
+.set-ico { width: 36px; height: 36px; flex: none; border-radius: 9px; display: grid; place-items: center; background: #efeafe; color: #5b3fd6; }
+.set-ico svg { width: 18px; height: 18px; }
+.set-ico.green { background: #e3f7ea; color: #15803d; }
+.set-ico.red { background: #ffe9ec; color: #d92d20; }
+.set-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.set-action { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: #fff; font: inherit; text-align: left; cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .15s; }
+.set-action:hover { border-color: #c9bdf7; box-shadow: 0 4px 14px -6px rgba(91,63,214,.35); transform: translateY(-1px); }
+.set-action b { display: block; font-size: 14px; font-weight: 600; color: var(--text); }
+.set-action small { display: block; font-size: 12px; color: var(--text-3); margin-top: 1px; }
+.set-action.danger:hover { border-color: #f5b5bd; box-shadow: 0 4px 14px -6px rgba(217,45,32,.3); }
