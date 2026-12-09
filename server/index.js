@@ -151,7 +151,7 @@ function samePassword(a, b) {
 // ---------------- app ----------------
 const app = express();
 app.disable('x-powered-by');
-const origins = CORS_ORIGIN.split(',').map((s) => s.trim()).filter(Boolean);
+const origins = CORS_ORIGIN.split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean);
 app.use(cors({ origin: origins.includes('*') ? true : origins }));
 app.use(express.json({ limit: '25mb' }));
 
