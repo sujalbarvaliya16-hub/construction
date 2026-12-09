@@ -303,6 +303,7 @@ export function TransactionDetail({ txn, data, onClose, onPay, onEdit, onOpen })
               {txn.items.map((i, k) => (
                 <tr key={k}>
                   <td>{i.name}
+                    {i.description && <div className="muted" style={{ fontSize: 11.5, whiteSpace: 'pre-wrap' }}>{i.description}</div>}
                     {i.measurements?.length > 0 && <div className="muted" style={{ fontSize: 11.5 }}>Measurement book: {i.measurements.length} lines = {mbTotal(i.measurements)} {i.unit}</div>}
                     {i.task_id && <div className="muted" style={{ fontSize: 11.5 }}>BOQ item</div>}
                   </td>

@@ -196,7 +196,7 @@ function WorkOrderView({ wo, data, onBack, onEdit }) {
           ]} />
       )}
 
-      <MeasurementBook open={!!measure} showDate title={measure ? `${measure.name} · ${wo.wo_no}` : ''} unit={measure?.unit} onClose={() => setMeasure(null)} onSave={saveMeasurements} />
+      <MeasurementBook open={!!measure} title={measure ? `${measure.name} · ${wo.wo_no}` : ''} unit={measure?.unit} onClose={() => setMeasure(null)} onSave={saveMeasurements} />
       <TransactionForm open={billing} onClose={() => setBilling(false)} data={data} workOrderId={wo.id} />
       <TransactionForm open={!!paying} onClose={() => setPaying(null)} data={data} againstBill={paying} />
       <TransactionForm open={!!editTxn} onClose={() => setEditTxn(null)} data={data} editTxn={editTxn} />

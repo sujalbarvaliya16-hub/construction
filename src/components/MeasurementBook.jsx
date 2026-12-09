@@ -1,74 +1,79 @@
 import { useEffect, useState } from 'react';
-import { Plus, Minus, Trash2 } from 'lucide-react';
-import { Modal } from './ui.jsx';
+import { Plus, MinusSquare, Trash2, X } from 'lucide-react';
 import { mbQty, mbTotal } from '../data/domain.js';
 import { todayISO } from '../utils/format.js';
 
-export const LOCATIONS = ['Ground Floor', 'First Floor', 'Second Floor', 'Terrace', 'Parking', 'Hall', 'Kitchen', 'Bedroom 1', 'Bedroom 2', 'Toilet Block', 'Staircase', 'Compound'];
+export const LOCATIONS = ['Ground Floor', 'First Floor', 'Second Floor', 'Third Floor', 'Terrace', 'Parking', 'Hall', 'Kitchen', 'Bedroom 1', 'Bedroom 2', 'Bedroom 3', 'Toilet Block', 'Staircase', 'Lift', 'Compound', 'Elevation'];
 const blank = (deduct = false) => ({ description: '', location: '', nos: '', length: '', width: '', height: '', deduct });
 const fmt = (n) => Number(n).toLocaleString('en-IN', { maximumFractionDigits: 3 });
 
-// Measurement book: each row is Nos × L × W × H (a blank box counts as 1).
-// "Deduct" rows (openings, doors) are taken away. onSave gets the rows and the total.
-export default function MeasurementBook({ open, title, unit, rows: initial, date: initialDate, onSave, onClose, showDate = false }) {
+// Measurement book (same layout as the client's current app):
+// each row is Nos × L × W × H (a blank box counts as 1). "Deduct" rows (doors, openings) are taken away.
+// onSave(rows, total, date)
+export default function MeasurementBook({ open, title, unit, rows: initial, date: initialDate, onSave, onClose }) {
   const [rows, setRows] = useState([]);
   const [day, setDay] = useState(todayISO());
+
   useEffect(() => {
     if (!open) return;
-    setRows(initial?.length ? initial.map((r) => ({ ...r })) : [blank(), blank(), blank()]);
+    setRows(initial?.length ? initial.map((r) => ({ ...blank(), ...r })) : [blank()]);
     setDay(initialDate || todayISO());
+    const k = (e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
+    document.addEventListener('keydown', k, true);
+    return () => document.removeEventListener('keydown', k, true);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  if (!open) return null;
   const set = (i, k, v) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
   const total = mbTotal(rows);
-  const used = rows.filter((r) => mbQty(r) !== 0 || r.description);
+  const save = () => onSave(rows.filter((r) => mbQty(r) !== 0 || r.description).map((r) => ({ ...r, qty: mbQty(r) })), total, day);
+  const locations = [...new Set([...LOCATIONS, ...rows.map((r) => r.location).filter(Boolean)])];
 
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      width={860}
-      title="Measurement Book"
-      subtitle={title}
-      actions={showDate && <input type="date" className="input" style={{ width: 150, height: 34 }} value={day} onChange={(e) => setDay(e.target.value)} aria-label="Measurement date" />}
-      footer={
-        <>
-          <span className="hint">Blank box = 1. Use Deduct for openings like doors and windows.</span>
-          <div style={{ flex: 1 }} />
-          <button className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" onClick={() => onSave(used.map((r) => ({ ...r, qty: mbQty(r) })), total, day)}>Save measurements</button>
-        </>
-      }
-    >
-      <div className="row-between" style={{ marginBottom: 8 }}>
-        <div className="form-section" style={{ margin: 0 }}>Measurements</div>
-        <div className="inline-form">
-          <button className="btn btn-sm btn-danger-ghost" onClick={() => setRows([...rows, blank(true)])}><Minus /> Deduct</button>
-          <button className="btn btn-sm" onClick={() => setRows([...rows, blank()])}><Plus /> Add</button>
+    <div className="modal-backdrop mb-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="mb-modal" role="dialog" aria-modal="true" aria-label="Measurement Book">
+        <header className="mb-head">
+          <div className="mb-title">
+            <h2>Measurement Book</h2>
+            {title && <p>{title}</p>}
+          </div>
+          <input type="date" className="mb-date" value={day} onChange={(e) => setDay(e.target.value)} aria-label="Measurement date" />
+          <button className="mb-close" onClick={onClose} aria-label="Close"><X size={18} /></button>
+        </header>
+
+        <div className="mb-body">
+          <div className="mb-bar">
+            <span className="mb-label">Measurements</span>
+            <div className="mb-bar-btns">
+              <button className="mb-deduct" onClick={() => setRows([...rows, blank(true)])}><MinusSquare size={15} /> Deduct</button>
+              <button className="mb-add" onClick={() => setRows([...rows, blank()])}><Plus size={15} /> Add</button>
+            </div>
+          </div>
+
+          <div className="mb-grid">
+            <div className="mb-row mb-row-head">
+              <span>Description</span><span>Location</span><span>Nos</span><span>L</span><span>W</span><span>H</span><span>Qty</span><span />
+            </div>
+            {rows.map((r, i) => (
+              <div key={i} className={'mb-row' + (r.deduct ? ' deduct' : '')}>
+                <input className="mb-in mb-desc" placeholder={r.deduct ? 'Deduct: e.g. door opening' : 'Description'} value={r.description} onChange={(e) => set(i, 'description', e.target.value)} />
+                <select className="mb-in mb-loc" value={r.location} onChange={(e) => set(i, 'location', e.target.value)} aria-label="Location">
+                  <option value="">Select</option>
+                  {locations.map((l) => <option key={l}>{l}</option>)}
+                </select>
+                {[['nos', 'Nos'], ['length', 'L'], ['width', 'W'], ['height', 'H']].map(([k, label]) => (
+                  <input key={k} className="mb-in mb-num" type="number" inputMode="decimal" step="any" value={r[k]} onChange={(e) => set(i, k, e.target.value)} aria-label={label} placeholder={label} />
+                ))}
+                <span className="mb-qty">{r.deduct && mbQty(r) ? '−' : ''}{fmt(Math.abs(mbQty(r)))}</span>
+                <button className="mb-del" aria-label="Remove row" onClick={() => setRows(rows.length > 1 ? rows.filter((_, j) => j !== i) : [blank()])}><Trash2 size={17} /></button>
+              </div>
+            ))}
+          </div>
+
+          <div className="mb-sub"><span>Subtotal</span><b>{fmt(total)} {unit || ''}</b></div>
+          <button className="mb-save" onClick={save}>Save Measurements</button>
         </div>
       </div>
-      <table className="mb-table">
-        <thead>
-          <tr><th style={{ width: '28%' }}>Description</th><th>Location</th><th>Nos</th><th>L</th><th>W</th><th>H</th><th style={{ textAlign: 'right' }}>Qty</th><th /></tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={i} className={r.deduct ? 'deduct' : ''}>
-              <td><input className="input" placeholder={r.deduct ? 'Deduct: e.g. door opening' : 'Description'} value={r.description} onChange={(e) => set(i, 'description', e.target.value)} /></td>
-              <td>
-                <input className="input" list="mb-locations" placeholder="Select" value={r.location} onChange={(e) => set(i, 'location', e.target.value)} style={{ width: 130 }} />
-              </td>
-              {['nos', 'length', 'width', 'height'].map((k) => (
-                <td key={k}><input className="input num-in" type="number" step="any" value={r[k]} onChange={(e) => set(i, k, e.target.value)} aria-label={k} /></td>
-              ))}
-              <td className="qty">{fmt(mbQty(r))}</td>
-              <td><button className="btn btn-ghost icon-btn btn-sm" aria-label="Remove row" onClick={() => setRows(rows.filter((_, j) => j !== i))}><Trash2 /></button></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <datalist id="mb-locations">{LOCATIONS.map((l) => <option key={l} value={l} />)}</datalist>
-      <div className="mb-total"><span className="muted">SUBTOTAL</span><b>{fmt(total)} {unit}</b></div>
-    </Modal>
+    </div>
   );
 }

@@ -62,10 +62,10 @@ function html(txn, data, format, inc) {
       const key = i.task_id || i.wo_item_id || i.name;
       const p = m.prev[key] || 0;
       const boq = i.task_id ? m.tasks[i.task_id]?.boq_qty : '';
-      return `<tr><td>${k + 1}</td><td>${esc(i.name)}${meas}</td><td>${esc(i.unit)}</td><td class="r">${inr(i.rate)}</td><td class="r">${boq !== '' && boq != null ? q(boq) : '—'}</td>
+      return `<tr><td>${k + 1}</td><td>${esc(i.name)}${i.description ? `<div class="meas">${esc(i.description)}</div>` : ''}${meas}</td><td>${esc(i.unit)}</td><td class="r">${inr(i.rate)}</td><td class="r">${boq !== '' && boq != null ? q(boq) : '—'}</td>
         <td class="r">${q(p)}</td><td class="r">${q(i.qty)}</td><td class="r">${q(p + Number(i.qty))}</td><td class="r">${inr(i.amount)}</td><td class="r">${inr((p + Number(i.qty)) * i.rate)}</td></tr>`;
     }
-    return `<tr><td>${k + 1}</td><td>${esc(i.name)}${meas}</td>${inc.hsn ? `<td>${esc(i.hsn || '')}</td>` : ''}${inc.qty ? `<td class="r">${q(i.qty)}</td>` : ''}${inc.unit ? `<td>${esc(i.unit)}</td>` : ''}${inc.rate ? `<td class="r">${inr(i.rate)}</td>` : ''}${inc.amount ? `<td class="r">${inr(i.amount)}</td>` : ''}</tr>`;
+    return `<tr><td>${k + 1}</td><td>${esc(i.name)}${i.description ? `<div class="meas">${esc(i.description)}</div>` : ''}${meas}</td>${inc.hsn ? `<td>${esc(i.hsn || '')}</td>` : ''}${inc.qty ? `<td class="r">${q(i.qty)}</td>` : ''}${inc.unit ? `<td>${esc(i.unit)}</td>` : ''}${inc.rate ? `<td class="r">${inr(i.rate)}</td>` : ''}${inc.amount ? `<td class="r">${inr(i.amount)}</td>` : ''}</tr>`;
   }).join('');
 
   const adj = (txn.adjustments || []);

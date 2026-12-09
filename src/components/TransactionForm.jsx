@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, Trash2, Ruler, ListChecks, UserPlus, ArrowLeft } from 'lucide-react';
+import { Plus, Trash2, ListChecks, UserPlus, ArrowLeft } from 'lucide-react';
 import { Drawer, Field, validate } from './ui.jsx';
 import MeasurementBook from './MeasurementBook.jsx';
-import { TXN_TYPES, TXN_GROUPS, txnType, PAY_METHODS, UNITS, PARTY_TYPES, isOpenBill, billStatus } from '../data/domain.js';
+import { TXN_TYPES, TXN_GROUPS, txnType, PAY_METHODS, UNITS, PARTY_TYPES, isOpenBill, billStatus, mbTotal } from '../data/domain.js';
 import { createRow } from '../data/db.js';
 import { nextNumber } from '../data/hooks.js';
 import { saveTransaction, payNow, billTotals, adjAmount } from '../data/txnLogic.js';
@@ -189,8 +189,8 @@ export default function TransactionForm({ open, onClose, data, projectId, defaul
     if (def.kind === 'bill' || def.kind === 'transfer') {
       const items = goodLines.map((l) => {
         const it = { name: l.name || data.materialsById?.[l.material_id]?.name, qty: num(l.qty), unit: l.unit, rate: num(l.rate), amount: Math.round(num(l.qty) * num(l.rate) * 100) / 100 };
-        ['task_id', 'wo_item_id', 'material_id', 'hsn'].forEach((k) => l[k] && (it[k] = l[k]));
-        if (l.measurements?.length) it.measurements = l.measurements;
+        ['task_id', 'wo_item_id', 'material_id', 'hsn', 'description'].forEach((k) => l[k] && (it[k] = l[k]));
+        if (l.measurements?.length) { it.measurements = l.measurements; if (l.mb_date) it.mb_date = l.mb_date; }
         return it;
       });
       const t = def.kind === 'transfer' ? billTotals(items, {}) : totals;
@@ -373,20 +373,25 @@ export default function TransactionForm({ open, onClose, data, projectId, defaul
                 {lines.map((l, i) => (
                   <div key={i} className="line">
                     <input className="input" list="txn-items" placeholder="Type or pick an item" value={l.name || ''} onChange={(e) => setLine(i, 'name', e.target.value)} />
-                    <div className="line-mb">
-                      <input className="input" placeholder="Qty" aria-label="Qty" type="number" step="any" value={l.qty} onChange={(e) => setLine(i, 'qty', e.target.value)} />
-                      <button className={'btn mb-btn' + (l.measurements?.length ? ' has' : '')} title="Measurement book (L × W × H)" onClick={() => setMb(i)}><Ruler size={15} /></button>
-                    </div>
+                    <input className="input" placeholder="Qty" aria-label="Qty" type="number" step="any" value={l.qty} onChange={(e) => setLine(i, 'qty', e.target.value)} />
                     <select className="input" value={l.unit} onChange={(e) => setLine(i, 'unit', e.target.value)}>{UNITS.map((u) => <option key={u}>{u}</option>)}</select>
                     <input className="input" placeholder="Rate ₹" aria-label="Rate ₹" type="number" step="any" value={l.rate} onChange={(e) => setLine(i, 'rate', e.target.value)} />
                     <span className="amt">{money(num(l.qty) * num(l.rate))}</span>
                     <button className="btn btn-ghost icon-btn btn-sm" aria-label="Remove line" onClick={() => setLines(lines.length > 1 ? lines.filter((_, j) => j !== i) : [blankLine()])}><Trash2 /></button>
-                    {(l.task_id || l.wo_item_id || l.measurements?.length > 0) && (
-                      <div className="line-sub">
-                        {[l.task_id && 'BOQ item', l.wo_item_id && 'Work order item'].filter(Boolean).join(' · ')}
-                        {l.measurements?.length > 0 && ` · ${l.measurements.length} measurement line${l.measurements.length > 1 ? 's' : ''}`}
+                    {(l.task_id || l.wo_item_id) && (
+                      <div className="line-sub">{[l.task_id && 'BOQ item', l.wo_item_id && 'Work order item'].filter(Boolean).join(' · ')}</div>
+                    )}
+                    {(l.showDesc || l.description) && (
+                      <div className="line-desc">
+                        <textarea className="input" autoFocus={!!l.showDesc && !l.description} placeholder="Description (shown under the item on the bill)" value={l.description || ''} onChange={(e) => setLine(i, 'description', e.target.value)} />
                       </div>
                     )}
+                    <div className="line-links">
+                      {!(l.showDesc || l.description) ? <button type="button" onClick={() => setLine(i, 'showDesc', true)}>+ Add Description</button> : <span />}
+                      <button type="button" className={l.measurements?.length ? 'mb-done' : ''} onClick={() => setMb(i)}>
+                        {l.measurements?.length ? `Measurement (${l.measurements.length}) · ${mbTotal(l.measurements)} ${l.unit} · Edit` : '+ Add Measurement'}
+                      </button>
+                    </div>
                   </div>
                 ))}
                 <datalist id="txn-items">{suggestions.map((s) => <option key={s.name} value={s.name} />)}</datalist>
@@ -463,7 +468,8 @@ export default function TransactionForm({ open, onClose, data, projectId, defaul
         unit={mbLine?.unit}
         rows={mbLine?.measurements}
         onClose={() => setMb(null)}
-        onSave={(rows, total) => { setLines((ls) => ls.map((l, j) => (j === mb ? { ...l, measurements: rows, qty: total } : l))); setMb(null); }}
+        date={mbLine?.mb_date || v.date}
+        onSave={(rows, total, day) => { setLines((ls) => ls.map((l, j) => (j === mb ? { ...l, measurements: rows, qty: rows.length ? total : l.qty, mb_date: day } : l))); setMb(null); }}
       />
     </Drawer>
   );
