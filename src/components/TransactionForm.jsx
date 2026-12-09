@@ -9,6 +9,8 @@ import { saveTransaction, payNow, billTotals, adjAmount } from '../data/txnLogic
 import { woProgress } from '../data/workOrders.js';
 import { money, todayISO } from '../utils/format.js';
 
+// Picking one of these units opens the Measurement Book at once (size-based units).
+const MEASURED_UNITS = ['sqft', 'sqm', 'cum', 'cft', 'rmt', 'mtr', 'brass'];
 const blankLine = () => ({ name: '', qty: '', unit: 'nos', rate: '' });
 const ADJ_LABEL = { charge: 'Additional charge', deduction: 'Deduction', retention: 'Retention' };
 const LIB_KIND = { charge: 'additional_charge', deduction: 'deduction', retention: 'retention' };
@@ -374,7 +376,7 @@ export default function TransactionForm({ open, onClose, data, projectId, defaul
                   <div key={i} className="line">
                     <input className="input" list="txn-items" placeholder="Type or pick an item" value={l.name || ''} onChange={(e) => setLine(i, 'name', e.target.value)} />
                     <input className="input" placeholder="Qty" aria-label="Qty" type="number" step="any" value={l.qty} onChange={(e) => setLine(i, 'qty', e.target.value)} />
-                    <select className="input" value={l.unit} onChange={(e) => setLine(i, 'unit', e.target.value)}>{UNITS.map((u) => <option key={u}>{u}</option>)}</select>
+                    <select className="input" value={l.unit} onChange={(e) => { const u = e.target.value; setLine(i, 'unit', u); if (MEASURED_UNITS.includes(u) && !l.measurements?.length) setMb(i); }}>{UNITS.map((u) => <option key={u}>{u}</option>)}</select>
                     <input className="input" placeholder="Rate ₹" aria-label="Rate ₹" type="number" step="any" value={l.rate} onChange={(e) => setLine(i, 'rate', e.target.value)} />
                     <span className="amt">{money(num(l.qty) * num(l.rate))}</span>
                     <button className="btn btn-ghost icon-btn btn-sm" aria-label="Remove line" onClick={() => setLines(lines.length > 1 ? lines.filter((_, j) => j !== i) : [blankLine()])}><Trash2 /></button>
