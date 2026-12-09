@@ -233,7 +233,7 @@ a.bal-card:hover { border-color: var(--brand); }
 .mb-add { border: 1px solid #22a06b; color: #22a06b; }
 .mb-deduct:hover { background: #fff1f1; } .mb-add:hover { background: #effaf4; }
 .mb-grid { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
-.mb-row { display: grid; grid-template-columns: minmax(150px, 2.3fr) minmax(110px, 1.3fr) repeat(4, minmax(52px, .55fr)) 70px 36px; gap: 10px; align-items: center; padding: 12px 14px; border-top: 1px solid var(--border); }
+.mb-row { display: grid; grid-template-columns: minmax(150px, 2.3fr) minmax(110px, 1.3fr) repeat(4, minmax(64px, .6fr)) 70px 36px; gap: 10px; align-items: center; padding: 12px 14px; border-top: 1px solid var(--border); }
 .mb-row-head { background: #f1effc; border-top: 0; padding: 12px 14px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #5b3fd6; }
 .mb-row-head span:nth-child(n+3) { text-align: center; }
 .mb-row.deduct { background: #fff7f7; box-shadow: inset 3px 0 0 #e5484d; }

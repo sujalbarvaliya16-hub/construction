@@ -8,7 +8,7 @@ const blank = (deduct = false) => ({ description: '', location: '', nos: '', len
 const fmt = (n) => Number(n).toLocaleString('en-IN', { maximumFractionDigits: 3 });
 
 // Measurement book (same layout as the client's current app):
-// each row is Nos × L × W × H (a blank box counts as 1). "Deduct" rows (doors, openings) are taken away.
+// each row is Nos × Length × Width × Height (a blank box counts as 1). "Deduct" rows (doors, openings) are taken away.
 // onSave(rows, total, date)
 export default function MeasurementBook({ open, title, unit, rows: initial, date: initialDate, onSave, onClose }) {
   const [rows, setRows] = useState([]);
@@ -52,7 +52,7 @@ export default function MeasurementBook({ open, title, unit, rows: initial, date
 
           <div className="mb-grid">
             <div className="mb-row mb-row-head">
-              <span>Description</span><span>Location</span><span>Nos</span><span>L</span><span>W</span><span>H</span><span>Qty</span><span />
+              <span>Description</span><span>Location</span><span>Nos</span><span>Length</span><span>Width</span><span>Height</span><span>Qty</span><span />
             </div>
             {rows.map((r, i) => (
               <div key={i} className={'mb-row' + (r.deduct ? ' deduct' : '')}>
@@ -61,7 +61,7 @@ export default function MeasurementBook({ open, title, unit, rows: initial, date
                   <option value="">Select</option>
                   {locations.map((l) => <option key={l}>{l}</option>)}
                 </select>
-                {[['nos', 'Nos'], ['length', 'L'], ['width', 'W'], ['height', 'H']].map(([k, label]) => (
+                {[['nos', 'Nos'], ['length', 'Length'], ['width', 'Width'], ['height', 'Height']].map(([k, label]) => (
                   <input key={k} className="mb-in mb-num" type="number" inputMode="decimal" step="any" value={r[k]} onChange={(e) => set(i, k, e.target.value)} aria-label={label} placeholder={label} />
                 ))}
                 <span className="mb-qty">{r.deduct && mbQty(r) ? '−' : ''}{fmt(Math.abs(mbQty(r)))}</span>
