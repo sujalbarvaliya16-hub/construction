@@ -12,17 +12,32 @@ import Settings from './pages/Settings.jsx';
 import ReportsHome from './pages/ReportsHome.jsx';
 import ReportView from './pages/ReportView.jsx';
 import DeleteLogs from './pages/DeleteLogs.jsx';
-import { ensureData } from './data/db.js';
+import Login from './pages/Login.jsx';
+import { getToken } from './data/storage/apiStore.js';
+import { ensureData, db } from './data/db.js';
 
 export default function App() {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState(null);
   const [dataVersion] = useState(0);
 
+  const needsLogin = db.name === 'api';
+  const [loggedIn, setLoggedIn] = useState(() => !needsLogin || !!getToken());
+
+  useEffect(() => {
+    const out = () => { setLoggedIn(false); setReady(false); };
+    window.addEventListener('bl:logout', out);
+    return () => window.removeEventListener('bl:logout', out);
+  }, []);
+
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', 'light');
+    if (!loggedIn) return;
+    setError(null);
     ensureData().then(() => setReady(true)).catch((e) => setError(e.message));
-  }, []);
+  }, [loggedIn]);
+
+  if (!loggedIn) return <Login onDone={() => setLoggedIn(true)} />;
 
   return (
     <div className="shell">

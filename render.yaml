@@ -1,0 +1,23 @@
+# Render Blueprint: New → Blueprint → pick this repo. Secrets are entered in the Render dashboard.
+services:
+  - type: web
+    name: shriji-construction-api
+    runtime: node
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    plan: free
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: DATABASE_URL
+        sync: false
+      - key: APP_PASSWORD
+        sync: false
+      - key: AUTH_SECRET
+        generateValue: true
+      - key: CORS_ORIGIN
+        sync: false
+      - key: TOKEN_DAYS
+        value: "30"

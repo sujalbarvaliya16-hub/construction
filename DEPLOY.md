@@ -1,0 +1,90 @@
+# Going live: Supabase + Render + Vercel
+
+```
+Browser (Vercel: React app)  ──HTTPS──▶  Render (Node API, /server)  ──SSL──▶  Supabase Postgres
+        VITE_API_URL                        DATABASE_URL, APP_PASSWORD             table: app_rows
+```
+
+- **Supabase** holds the data. The backend creates its table (`app_rows`) on first start, so no SQL needs to be run.
+- **Render** runs the backend in the `server/` folder. Only Render knows the database password.
+- **Vercel** serves the app. The browser only knows the Render address.
+- People open the app with one shared **app password** (`APP_PASSWORD`).
+
+---
+
+## 1. Supabase (already created)
+
+Project ref: `zdamwrruxlhefvctwrbr` · Region: `ap-northeast-1`
+
+Use the **Session pooler** connection string. Render only has IPv4, and Supabase's direct connection (`db.<ref>.supabase.co`) is IPv6-only, so the direct one will not work from Render.
+
+```
+postgresql://postgres.zdamwrruxlhefvctwrbr:[PASSWORD]@aws-0-ap-northeast-1.pooler.supabase.com:5432/postgres
+```
+
+**Special characters in the password must be encoded:** `@` → `%40`, `#` → `%23`, `/` → `%2F`, `:` → `%3A`, `?` → `%3F`.
+
+The Supabase **publishable** and **secret** API keys are **not used** by this setup. Do not put them in Vercel.
+
+## 2. Render (backend)
+
+1. Render → **New → Blueprint** → pick the GitHub repo. It reads `render.yaml`.
+   (Or **New → Web Service**: Root Directory `server`, Build `npm install`, Start `npm start`, Health check `/api/health`.)
+2. Fill in the environment variables:
+
+| Variable | Value | What it is |
+|---|---|---|
+| `DATABASE_URL` | the session pooler string above, with your password | Where the database is |
+| `APP_PASSWORD` | a strong password you choose | Password people type to open the app |
+| `AUTH_SECRET` | long random text (Blueprint generates it) | Signs the login tokens |
+| `CORS_ORIGIN` | `https://<your-app>.vercel.app` | Which website may call the API |
+| `TOKEN_DAYS` | `30` | Days a login stays valid |
+| `NODE_VERSION` | `20` | Node.js version on Render |
+
+3. Deploy. Open `https://<service>.onrender.com/api/health`. It should show `{"ok":true,"store":"postgres"}`.
+
+> On the free plan, Render sleeps after 15 minutes without use. The first open after that takes about 30–60 seconds.
+
+## 3. Vercel (frontend)
+
+1. Vercel → **Add New → Project** → import the repo. The root folder stays `/`; `vercel.json` sets up Vite.
+2. Environment variables:
+
+| Variable | Value |
+|---|---|
+| `VITE_DATA_SOURCE` | `api` |
+| `VITE_API_URL` | `https://<service>.onrender.com` (no slash at the end) |
+
+3. Deploy, then copy the Vercel address into Render's `CORS_ORIGIN` and redeploy Render.
+
+## 4. First login
+
+Open the Vercel address and type the `APP_PASSWORD`. On a new, empty database the app loads the demo data once.
+To load real data instead, go to Settings → Backup / Restore and import a backup file.
+
+## Run on this computer
+
+```powershell
+cd server; npm install; npm run dev      # backend on http://localhost:4100 (reads server/.env)
+npm run dev:api                          # frontend using that backend (reads .env.api)
+npm run dev                              # frontend with browser-only demo data
+```
+
+## Full forms
+
+| Short | Full form | Meaning here |
+|---|---|---|
+| ENV | Environment variable | A setting given to the app from outside the code (passwords, addresses) |
+| API | Application Programming Interface | The backend address the app sends data to |
+| URL | Uniform Resource Locator | A web address |
+| DB | Database | Where the data is stored (Supabase Postgres) |
+| SQL | Structured Query Language | Language used to talk to the database |
+| CORS | Cross-Origin Resource Sharing | Rule that lets only your Vercel site call the backend |
+| SSL / TLS | Secure Sockets Layer / Transport Layer Security | Encryption between the backend and the database |
+| HTTPS | Hypertext Transfer Protocol Secure | Encrypted web traffic |
+| IPv4 / IPv6 | Internet Protocol version 4 / 6 | Two kinds of internet addresses |
+| VITE_ | (Vite prefix) | Only variables starting with `VITE_` reach the browser; never put secrets in them |
+| RLS | Row Level Security | Supabase rule that blocks direct public access to the table |
+| JWT / token | JSON Web Token (here: a signed login token) | Proof that you logged in, kept in the browser |
+| Node | Node.js | JavaScript runtime that runs the backend |
+| PORT | Network port | The number the backend listens on (Render sets it) |

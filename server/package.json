@@ -1,0 +1,19 @@
+{
+  "name": "shriji-construction-api",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Backend for the Shriji Construction app. Stores every table in Supabase Postgres.",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.1",
+    "pg": "^8.13.1"
+  }
+}

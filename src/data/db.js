@@ -1,14 +1,21 @@
-// Picks the data store. Today: localStorage. Later: set VITE_DATA_SOURCE=supabase in .env.
+// Picks the data store from VITE_DATA_SOURCE:
+//   local    → this browser's localStorage (default, for demos)
+//   api      → the backend on Render, which saves to Supabase (production)
+//   supabase → straight to Supabase from the browser (needs Row Level Security policies)
 import { localStore } from './storage/localStore.js';
 import { supabaseStore } from './storage/supabaseStore.js';
+import { apiStore } from './storage/apiStore.js';
 import { TABLES } from './tables.js';
 import { buildSeedData } from './seed.js';
 
-export const db = import.meta.env.VITE_DATA_SOURCE === 'supabase' ? supabaseStore : localStore;
+const SOURCE = import.meta.env.VITE_DATA_SOURCE;
+export const db = SOURCE === 'api' ? apiStore : SOURCE === 'supabase' ? supabaseStore : localStore;
 
 // Loads the demo data the first time the app opens on this browser.
+// On the server, a brand-new database also gets the demo data once, so every page has something to show.
+// Use Settings → Backup / Restore to load your real data instead.
 export async function ensureData() {
-  if (db.name === 'local' && (await db.isEmpty())) await resetDemoData();
+  if (await db.isEmpty()) await resetDemoData();
 }
 
 export async function resetDemoData() {

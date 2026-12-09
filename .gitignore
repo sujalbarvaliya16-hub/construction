@@ -4,3 +4,5 @@ dist
 *.mp4
 .claude/
 *.log
+server/node_modules
+.env.local
