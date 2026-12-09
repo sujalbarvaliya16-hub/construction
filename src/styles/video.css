@@ -323,3 +323,22 @@ a.bal-card:hover { border-color: var(--brand); }
 .pay-now > .half, .pay-now .field.half { grid-column: auto; }
 .pay-summary { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 8px 10px; border-radius: 8px; background: #fff; border: 1px dashed var(--border-strong); font-size: 13px; color: var(--text-2); }
 .pay-summary b { color: var(--text); } .pay-summary b.settled { color: var(--good); }
+
+/* ---- Bank & cash accounts ---- */
+.acct-page { display: grid; gap: 14px; }
+.acct-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.acct-head h3 { margin: 0; font-size: 17px; font-weight: 600; }
+.acct-group { font-size: 11.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); margin: 6px 0 8px; }
+.acct-empty { padding: 16px; color: var(--text-3); font-size: 13px; }
+.acct-card { padding: 14px 16px; margin-bottom: 10px; }
+.acct-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.acct-ico { width: 40px; height: 40px; flex: none; border-radius: 50%; display: grid; place-items: center; background: #e8edff; color: #2f4fd6; }
+.acct-ico.cash { background: #e3f7ea; color: #15803d; }
+.acct-ico svg { width: 19px; height: 19px; }
+.acct-name { flex: 1 1 180px; min-width: 0; }
+.acct-name b { display: block; font-size: 15px; font-weight: 600; }
+.acct-name small { display: block; font-size: 12px; color: var(--text-3); }
+.acct-bal { font-size: 17px; font-weight: 600; margin-left: auto; font-variant-numeric: tabular-nums; }
+.acct-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px 24px; margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }
+.acct-grid dt { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+.acct-grid dd { margin: 2px 0 0; font-size: 13.5px; word-break: break-word; }

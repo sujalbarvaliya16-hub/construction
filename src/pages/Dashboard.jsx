@@ -25,12 +25,14 @@ export default function Dashboard() {
     const today = todayISO();
     const fyStart = `${new Date().getMonth() >= 3 ? new Date().getFullYear() : new Date().getFullYear() - 1}-04-01`;
     const all = moneySummary(data.transactions);
+    // What the cash and bank accounts held before this app was used (set per account in Finance → Bank & cash).
+    const opening = data.bank_accounts.reduce((a, b) => a + (Number(b.opening_balance) || 0), 0);
     const fy = moneySummary(data.transactions.filter((t) => t.date >= fyStart));
     const active = data.projects.filter((p) => p.status === 'Ongoing');
     const payments = data.transactions.filter((t) => t.category === 'Payment').map((t) => ({ ...t, net: t.type === 'Payment In' ? t.amount : -t.amount }));
     return {
       cards: [
-        { label: 'Cash position', value: all.cash, format: 'money', signed: true, note: 'All money received − paid' },
+        { label: 'Cash position', value: all.cash + opening, format: 'money', signed: true, note: opening ? 'Opening balances + received − paid' : 'All money received − paid' },
         { label: 'To receive', value: all.toReceive, format: 'money', tone: 'positive', note: 'Unpaid client invoices' },
         { label: 'To pay', value: all.toPay, format: 'money', tone: 'negative', note: 'Unpaid vendor bills' },
         { label: 'Sales this year', value: fy.sales, format: 'money', note: `Since ${date(fyStart)}` },

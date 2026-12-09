@@ -108,3 +108,33 @@ a.list-row:hover, button.list-row:hover { background: #f7f5fe !important; }
 /* Chart month labels never spill outside their card */
 .col-labels { min-width: 0; }
 .col-labels span { min-width: 0; overflow: hidden; text-overflow: clip; }
+
+/* ---- Print / Save as PDF: nothing may be cut off ----
+   Every report prints at full width with all text wrapped and every amount written in full. */
+@media print {
+  html, body, .shell, .main, .content, .page, .card, .section, .table-card, .table-wrap { overflow: visible !important; max-width: none !important; }
+  .content, .page { width: auto !important; padding: 0 !important; }
+  table { width: 100% !important; table-layout: auto !important; font-size: 9.5px !important; }
+  table td, table th { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; word-break: normal !important; overflow-wrap: break-word !important; hyphens: none; padding: 4px 5px !important; }
+  table td.num, table td.r, table td.right, table th.right, tfoot td { white-space: nowrap !important; word-break: normal; overflow-wrap: normal; }
+  .ellipsis, .hbar .lbl, .list-row .title, .g-row .g-label, .txn-who .nm, .col-labels span, .fbtn .val { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; max-width: none !important; }
+  .kpis { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)) !important; }
+  .kpi, .kpi * { overflow: visible !important; min-width: 0; }
+  .kpi .value { font-size: 14px !important; white-space: normal !important; word-break: break-word; }
+  .charts { grid-template-columns: 1fr !important; }
+  .hbar { grid-template-columns: minmax(120px, 34%) 1fr auto !important; }
+  .hbar .val, .hbar .num { white-space: nowrap; }
+  .col-labels span { font-size: 8.5px !important; }
+  /* Plain, tidy print: no coloured chips or pills, just text */
+  .badge, .chip, .status, .pill, .tag { background: none !important; border: 0 !important; padding: 0 !important; color: #000 !important; font-weight: 500; box-shadow: none !important; }
+  .badge svg, .badge i, .badge .dot { display: none !important; }
+  table { font-size: 8.8px !important; }
+  table td, table th { padding: 3px 4px !important; }
+  thead th { background: #eef0f6 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  table, th, td { border-color: #cfd3da !important; }
+  tbody tr:nth-child(even) td { background: #fafbfc !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  td.nowrap { white-space: nowrap !important; }
+  td.wrap { min-width: 0 !important; max-width: none !important; }
+  thead th { white-space: nowrap !important; }
+  th .sort, th svg, .row-actions, td.actions, th.actions { display: none !important; }
+}

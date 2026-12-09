@@ -215,7 +215,7 @@ export function FormDrawer({ open, title, subtitle, fields, initial, onSubmit, o
 // ---------- tables ----------
 const RIGHT = ['money', 'number', 'percent'];
 
-export function ListTable({ columns, rows, onRowClick, onEdit, onDelete, toolbar, searchPlaceholder = 'Search…', defaultSort, pageSize = 25, empty, compact }) {
+export function ListTable({ columns, rows, onRowClick, onEdit, onDelete, onShown, toolbar, searchPlaceholder = 'Search…', defaultSort, pageSize = 25, empty, compact }) {
   const [q, setQ] = useState('');
   const [sort, setSort] = useState(defaultSort || null);
   const [page, setPage] = useState(0);
@@ -227,6 +227,8 @@ export function ListTable({ columns, rows, onRowClick, onEdit, onDelete, toolbar
   }, [rows, q, sort, columns]);
 
   useEffect(() => setPage(0), [q, rows.length]);
+  // Tell the page which rows are on screen (after search and sort), so exports match what the user sees.
+  useEffect(() => { onShown?.(shown, q.trim()); });
   const pages = Math.max(1, Math.ceil(shown.length / pageSize));
   const slice = shown.slice(page * pageSize, page * pageSize + pageSize);
   const actions = onEdit || onDelete;

@@ -118,7 +118,7 @@ function html(txn, data, format, inc) {
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+Gujarati:wght@400;600&display=swap" rel="stylesheet">
 <style>
   @page { size: A4; margin: 14mm 12mm; }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body { font-family: Inter, 'Noto Sans Gujarati', Arial, sans-serif; color: #111; font-size: 11.5px; margin: 0; }
   .top { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; }
   .co { display: flex; gap: 12px; }
@@ -130,7 +130,10 @@ function html(txn, data, format, inc) {
   h4 { margin: 0 0 3px; font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: #666; }
   table.items { width: 100%; border-collapse: collapse; margin-top: 6px; }
   .items th { background: #111; color: #fff; font-weight: 600; text-align: left; padding: 6px 8px; font-size: 11px; }
-  .items td { padding: 6px 8px; border-bottom: 1px solid #e5e5e5; vertical-align: top; }
+  .items td { padding: 6px 8px; border-bottom: 1px solid #e5e5e5; vertical-align: top; overflow-wrap: break-word; }
+  .items thead { display: table-header-group; } .items tr { page-break-inside: avoid; break-inside: avoid; }
+  .parties > div, .co div, .foot > div { min-width: 0; overflow-wrap: break-word; }
+  .top > div:first-child { min-width: 0; flex: 1; }
   .items .r { text-align: right; white-space: nowrap; } .items th.r { text-align: right; }
   .items tr.b td { font-weight: 700; } .items tr.due td { background: #f6f6f6; }
   .items td.lbl { border-bottom: 0; } .items tbody + tbody td { border-bottom: 0; padding: 4px 8px; }
@@ -156,7 +159,7 @@ function html(txn, data, format, inc) {
   <div class="words"><b>Total in words</b>${amountInWords(txn.amount)}</div>
   ${txn.description ? `<div class="note"><b>Note:</b> ${esc(txn.description)}</div>` : ''}
   <div class="foot">
-    <div>${txn.terms ? `<h4>Terms &amp; Conditions</h4>${esc(txn.terms)}<br><br>` : ''}${txn.category === 'Sales' && company.bank_details ? `<h4>Bank Details</h4>${esc(company.bank_details)}` : ''}
+    <div>${txn.terms ? `<h4>Terms &amp; Conditions</h4>${esc(txn.terms)}<br><br>` : ''}${txn.category === 'Sales' && bankText(company, data) ? `<h4>Bank Details</h4>${bankText(company, data)}` : ''}
       ${txn.category === 'Expense' && party.account_no ? `<h4>Vendor Bank</h4>${esc(party.bank_name || '')} · A/c ${esc(party.account_no)} · IFSC ${esc(party.ifsc || '')}` : ''}</div>
     <div class="sign">For ${esc(company.name)}${company.signature ? `<br><img class="sig" src="${company.signature}" alt="">` : ''}<div>Authorised Signatory</div></div>
   </div>
@@ -165,6 +168,23 @@ function html(txn, data, format, inc) {
 }
 
 // Print through a hidden frame (works where pop-ups are blocked). Choose "Save as PDF" to download.
+// Bank details on sales invoices: the first bank account with details filled in (Finance → Bank & cash),
+// else the free-text bank details from Settings.
+function bankText(company, data) {
+  const a = (data.bank_accounts || []).find((b) => b.type !== 'Cash' && (b.account_no || b.ifsc));
+  if (a) {
+    return [
+      a.holder_name && `A/c holder: ${esc(a.holder_name)}`,
+      (a.bank_name || a.name) && `Bank: ${esc(a.bank_name || a.name)}`,
+      a.account_no && `A/c no: ${esc(a.account_no)}`,
+      a.ifsc && `IFSC: ${esc(a.ifsc)}`,
+      a.upi && `UPI: ${esc(a.upi)}`,
+      a.bank_address && `Branch: ${esc(a.bank_address)}`,
+    ].filter(Boolean).join('<br>');
+  }
+  return company.bank_details ? esc(company.bank_details) : '';
+}
+
 export function printTransaction(txn, data, format = 'PDF', include = DEFAULT_INCLUDE) {
   const frame = document.createElement('iframe');
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';

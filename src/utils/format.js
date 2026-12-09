@@ -11,17 +11,10 @@ export function money(v) {
   return (n < 0 ? '−₹' : '₹') + s;
 }
 
-// ₹3.93 Cr · ₹15.7 L · ₹53.2 K
+// Full amount everywhere (₹27,800, never ₹27.8 K): the client wants exact figures on screen and on PDFs.
 export function moneyShort(v) {
-  const n = Number(v) || 0;
-  const a = Math.abs(n);
-  const sign = n < 0 ? '−' : '';
-  if (a >= 1e7) return `${sign}₹${trim(a / 1e7)} Cr`;
-  if (a >= 1e5) return `${sign}₹${trim(a / 1e5)} L`;
-  if (a >= 1e3) return `${sign}₹${trim(a / 1e3)} K`;
-  return `${sign}₹${trim(a)}`;
+  return money(Number(v) || 0);
 }
-const trim = (x) => (x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2)).replace(/\.?0+$/, '');
 
 export function number(v) {
   if (v === null || v === undefined || v === '') return '—';
@@ -58,7 +51,7 @@ export function formatValue(v, type) {
 }
 
 export function formatCard(v, type) {
-  if (type === 'money') return moneyShort(v);
+  if (type === 'money') return money(v);
   if (type === 'percent') return percent(v);
   return number(v);
 }
