@@ -391,7 +391,7 @@ export default function TransactionForm({ open, onClose, data, projectId, defaul
                     <div className="line-links">
                       {!(l.showDesc || l.description) ? <button type="button" onClick={() => setLine(i, 'showDesc', true)}>+ Add Description</button> : <span />}
                       <button type="button" className={l.measurements?.length ? 'mb-done' : ''} onClick={() => setMb(i)}>
-                        {l.measurements?.length ? `Measurement (${l.measurements.length}) · ${mbTotal(l.measurements)} ${l.unit} · Edit` : '+ Add Measurement'}
+                        {l.measurements?.length ? `Measurement (${l.measurements.length}) · ${mbTotal(l.measurements, l.unit)} ${l.unit} · Edit` : '+ Add Measurement'}
                       </button>
                     </div>
                   </div>

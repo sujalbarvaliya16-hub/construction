@@ -304,7 +304,7 @@ export function TransactionDetail({ txn, data, onClose, onPay, onEdit, onOpen })
                 <tr key={k}>
                   <td>{i.name}
                     {i.description && <div className="muted" style={{ fontSize: 11.5, whiteSpace: 'pre-wrap' }}>{i.description}</div>}
-                    {i.measurements?.length > 0 && <div className="muted" style={{ fontSize: 11.5 }}>Measurement book: {i.measurements.length} lines = {mbTotal(i.measurements)} {i.unit}</div>}
+                    {i.measurements?.length > 0 && <div className="muted" style={{ fontSize: 11.5 }}>Measurement book: {i.measurements.length} lines = {mbTotal(i.measurements, i.unit)} {i.unit}</div>}
                     {i.task_id && <div className="muted" style={{ fontSize: 11.5 }}>BOQ item</div>}
                   </td>
                   <td className="right num">{i.qty} {i.unit}</td><td className="right num">{money(i.rate)}</td><td className="right num">{money(i.amount)}</td>

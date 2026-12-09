@@ -98,14 +98,27 @@ export const LIBRARIES = [
   { kind: 'workforce', label: 'Workforce Library', noun: 'labour type', fields: ['name', 'rate'] },
 ];
 
-// Measurement book line: Nos x L x W x H (blank = 1). Deduct lines count negative.
-export function mbQty(m) {
+// Measurement book: which boxes count for each unit. Anything not listed uses all four.
+const MB_DIMS = {
+  nos: ['nos'], pt: ['nos'], job: ['nos'],
+  rmt: ['nos', 'length'], mtr: ['nos', 'length'],
+  sqft: ['nos', 'length', 'width'], sqm: ['nos', 'length', 'width'],
+  cft: ['nos', 'length', 'width', 'height'], cum: ['nos', 'length', 'width', 'height'], brass: ['nos', 'length', 'width', 'height'],
+};
+export const mbDims = (unit) => MB_DIMS[unit] || ['nos', 'length', 'width', 'height'];
+// 1 brass = 100 cft, so a brass item is measured in feet and divided by 100.
+export const mbDivisor = (unit) => (unit === 'brass' ? 100 : 1);
+
+// One measurement line: multiply the boxes that count for the unit (a blank box = 1).
+// Deduct lines count negative.
+export function mbQty(m, unit) {
+  const dims = mbDims(unit);
   const f = (x) => (x === '' || x === null || x === undefined ? 1 : Number(x) || 0);
-  const any = [m.nos, m.length, m.width, m.height].some((x) => x !== '' && x !== null && x !== undefined);
-  const q = any ? f(m.nos) * f(m.length) * f(m.width) * f(m.height) : 0;
+  const any = dims.some((k) => m[k] !== '' && m[k] !== null && m[k] !== undefined);
+  const q = any ? dims.reduce((p, k) => p * f(m[k]), 1) / mbDivisor(unit) : 0;
   return Math.round((m.deduct ? -q : q) * 1000) / 1000;
 }
-export const mbTotal = (rows = []) => Math.round(rows.reduce((a, m) => a + mbQty(m), 0) * 1000) / 1000;
+export const mbTotal = (rows = [], unit) => Math.round(rows.reduce((a, m) => a + mbQty(m, unit), 0) * 1000) / 1000;
 
 // Rupees in words, Indian system: "Rupees One Lakh Ninety Four Thousand ... Paise".
 const ONES = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
