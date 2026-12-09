@@ -4,12 +4,13 @@ import { Plus, Pencil } from 'lucide-react';
 import { useData, useTabParam, nextNumber } from '../data/hooks.js';
 import { createRow, updateRow, deleteRow } from '../data/db.js';
 import { moneySummary, projectProgress, stockByMaterial, TASK_STATUSES, UNITS, partyStatus } from '../data/domain.js';
-import { PageHeader, Tabs, Section, FormDrawer, ListTable, Loading, ProgressBar, Empty } from '../components/ui.jsx';
+import { PageHeader, Tabs, Section, FormDrawer, ListTable, Loading, ProgressBar, Empty, Drawer } from '../components/ui.jsx';
 import { KpiCards, StatusBadge } from '../components/Cells.jsx';
 import Transactions, { ProjectMoneyCards } from '../components/Transactions.jsx';
 import PaymentRequests from '../components/PaymentRequests.jsx';
 import ProjectHeader, { initials } from '../components/ProjectHeader.jsx';
 import ProjectDashboard from '../components/ProjectDashboard.jsx';
+import TransactionForm from '../components/TransactionForm.jsx';
 import SubconTab from '../components/Subcon.jsx';
 import AttendanceSheet from '../components/Attendance.jsx';
 import { ledgerRows, balanceStatus, nameOf } from '../reports/common.js';
@@ -28,6 +29,8 @@ export default function ProjectDetail() {
   const [taskView, setTaskView] = useState('tasks');
   const [partyType, setPartyType] = useState('');
   const [form, setForm] = useState(null); // { kind, row }
+  const [openParty, setOpenParty] = useState(null); // party row shown in the detail drawer
+  const [newEntry, setNewEntry] = useState(false);
 
   const p = data?.projectsById[id];
   const v = useMemo(() => {
@@ -42,6 +45,7 @@ export default function ProjectDetail() {
       dpr: data.progress_entries.filter((e) => e.project_id === id).map((e) => ({ ...e, task: nameOf(data.tasksById, e.task_id), unit: nameOf(data.tasksById, e.task_id, 'unit') })),
       stock: stockByMaterial(data, id).filter((s) => s.received || s.used),
       requests: data.material_requests.filter((r) => r.project_id === id).flatMap((r) => r.items.map((i, k) => ({ id: r.id + k, req: r, mr_no: r.mr_no, date: r.date, status: r.status, material: nameOf(data.materialsById, i.material_id), qty: i.qty, unit: nameOf(data.materialsById, i.material_id, 'unit') }))),
+      lines: ledgerRows({ ...data, transactions: txns }),
       parties: (() => {
         const m = {};
         ledgerRows({ ...data, transactions: txns }).forEach((l) => {
@@ -232,6 +236,7 @@ export default function ProjectDetail() {
             </div>
             <ListTable
               rows={rows}
+              onRowClick={setOpenParty}
               defaultSort={{ key: 'balance', dir: 'desc' }}
               columns={[
                 { key: 'party', label: 'Party Details', wrap: true, render: (r) => <span className="party-cell"><span className="party-avatar" style={{ background: COLORS[r.party.length % COLORS.length] }}>{initials(r.party)}</span>{r.party}</span> },
@@ -240,6 +245,51 @@ export default function ProjectDetail() {
                 { key: 'status', label: 'Status', type: 'status' },
               ]}
             />
+          </>
+        );
+      })()}
+
+      {openParty && (() => {
+        const rec = data.parties.find((x) => x.name === openParty.party) || {};
+        const mine = v.lines.filter((l) => l.party === openParty.party).sort((a, b) => (a.date < b.date ? 1 : -1));
+        const debit = mine.reduce((a, l) => a + l.debit, 0);
+        const credit = mine.reduce((a, l) => a + l.credit, 0);
+        const bal = debit - credit;
+        const status = partyStatus(openParty.party_type, bal);
+        return (
+          <>
+            <Drawer open onClose={() => setOpenParty(null)} width={720} title={openParty.party}
+              subtitle={[openParty.party_type, rec.pid, rec.phone, p.name].filter(Boolean).join(' · ')}
+              footer={<><div style={{ flex: 1 }} /><button className="btn btn-primary" onClick={() => setNewEntry(true)}><Plus /> New entry for this party</button></>}>
+              <div className="detail-head">
+                <div>
+                  <div className="muted" style={{ fontSize: 13 }}>{status} · in this project</div>
+                  <div className={'detail-amount ' + (bal < -0.5 ? 'neg-val' : '')}>{money(Math.abs(bal))}</div>
+                </div>
+                <StatusBadge value={status} />
+              </div>
+              <div className="seg-cards">
+                <div className="seg-card"><div><div className="muted">Total debit</div><div className="big">{money(debit)}</div><div className="sub">{mine.filter((l) => l.debit).length} entries</div></div></div>
+                <div className="seg-card"><div><div className="muted">Total credit</div><div className="big">{money(credit)}</div><div className="sub">{mine.filter((l) => l.credit).length} entries</div></div></div>
+              </div>
+              <table className="mini-table">
+                <thead><tr><th>Date</th><th>Entry</th><th className="right">Debit</th><th className="right">Credit</th><th className="right">Balance</th></tr></thead>
+                <tbody>
+                  {mine.length === 0 && <tr><td colSpan={5} className="muted">No entries yet</td></tr>}
+                  {mine.map((l, i) => (
+                    <tr key={i}>
+                      <td className="nowrap">{date(l.date)}</td>
+                      <td>{l.txn_type}<div className="muted" style={{ fontSize: 12 }}>{l.txn_no}</div></td>
+                      <td className="right num">{l.debit ? money(l.debit) : ''}</td>
+                      <td className="right num">{l.credit ? money(l.credit) : ''}</td>
+                      <td className={'right num ' + (l.balance < 0 ? 'neg-val' : '')}>{money(l.balance)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Drawer>
+            <TransactionForm open={newEntry} onClose={() => setNewEntry(false)} data={data} projectId={id} defaultPartyId={rec.id}
+              defaultType={openParty.party_type === 'Client' ? 'Payment In' : 'Payment Out'} />
           </>
         );
       })()}
