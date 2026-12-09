@@ -1,0 +1,109 @@
+/* ================= Light visual polish for every page =================
+   Looks only: spacing, depth, hover/focus states and motion. No layout or flow changes.
+   Loaded last, after app.css, video.css and responsive.css. */
+
+:root {
+  --shadow: 0 1px 2px rgba(30, 20, 96, .04), 0 2px 8px -2px rgba(30, 20, 96, .06);
+  --shadow-hover: 0 2px 4px rgba(30, 20, 96, .05), 0 10px 24px -10px rgba(91, 63, 214, .28);
+  --ring: 0 0 0 3px rgba(91, 63, 214, .18);
+  --ease: cubic-bezier(.2, .7, .3, 1);
+}
+html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
+::selection { background: rgba(91, 63, 214, .18); }
+
+/* Slim scrollbars */
+* { scrollbar-width: thin; scrollbar-color: #d6d2ea transparent; }
+*::-webkit-scrollbar { width: 9px; height: 9px; }
+*::-webkit-scrollbar-thumb { background: #d6d2ea; border-radius: 9px; border: 2px solid transparent; background-clip: padding-box; }
+*::-webkit-scrollbar-thumb:hover { background: #b9b2dd; background-clip: padding-box; border: 2px solid transparent; }
+*::-webkit-scrollbar-track { background: transparent; }
+
+/* Gentle page entrance */
+@media (prefers-reduced-motion: no-preference) {
+  .content > .page, .content > div > .page { animation: page-in .28s var(--ease) both; }
+  @keyframes page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+}
+
+/* Page title */
+.page-head h1 { font-size: 21px; font-weight: 600; letter-spacing: -.01em; }
+.page-head p { color: var(--text-3); font-size: 13.5px; }
+
+/* Cards & sections */
+.card { border-radius: 10px; box-shadow: var(--shadow); border-color: #ebe8f5; }
+.section-head { padding-bottom: 12px; }
+.section-head h3 { font-size: 15px; font-weight: 600; letter-spacing: -.005em; }
+.section-head p { color: var(--text-3); }
+a.card, button.card, .seg-card, a.list-row, button.list-row, .bal-card, .set-stat {
+  transition: box-shadow .18s var(--ease), border-color .18s var(--ease), transform .18s var(--ease), background-color .18s;
+}
+a.card:hover, button.card:hover, button.seg-card:hover { box-shadow: var(--shadow-hover); border-color: #d9d1fa; transform: translateY(-1px); }
+.kpi .value { letter-spacing: -.02em; }
+.kpi .label { color: var(--text-3); }
+
+/* Buttons */
+.btn { border-radius: 7px; transition: background-color .15s, border-color .15s, box-shadow .15s, color .15s, transform .08s; }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:not(.btn-primary):not(.btn-ghost):hover { border-color: var(--border-strong); }
+.btn-primary { box-shadow: 0 1px 2px rgba(30, 20, 96, .12), 0 4px 12px -4px rgba(91, 63, 214, .55); }
+.btn-primary:hover { box-shadow: 0 1px 2px rgba(30, 20, 96, .12), 0 6px 16px -4px rgba(91, 63, 214, .6); }
+.btn:disabled { opacity: .55; cursor: not-allowed; box-shadow: none; }
+.btn:focus-visible, .tab:focus-visible, .proj-tab:focus-visible, .sub-tab:focus-visible, a:focus-visible, button:focus-visible { outline: none; box-shadow: var(--ring); }
+
+/* Inputs */
+.input, select.input, textarea.input { transition: border-color .15s, box-shadow .15s, background-color .15s; }
+.input:hover:not(:focus):not(:disabled) { border-color: var(--border-strong); }
+.input:focus { border-color: var(--brand); box-shadow: var(--ring); }
+.input::placeholder, textarea::placeholder { color: #a6a3bd; }
+.input:disabled { background: var(--surface-2); color: var(--text-3); }
+label.search .input { background: var(--surface); }
+
+/* Tables */
+.table-wrap { border-radius: 0 0 10px 10px; }
+thead th { font-weight: 600; letter-spacing: .01em; }
+tbody td { transition: background-color .12s; }
+tbody tr:hover td { background: #f7f5fe; }
+tbody tr:last-child td { border-bottom: 0; }
+td.right, th.right { font-variant-numeric: tabular-nums; }
+tr.clickable { cursor: pointer; }
+
+/* Lists & feeds */
+.list-row { transition: background-color .12s; }
+a.list-row:hover, button.list-row:hover { background: #f7f5fe !important; }
+.txn-row { transition: background-color .12s; }
+.txn-row:hover { background: #f7f5fe; }
+
+/* Tabs */
+.tab, .proj-tab { transition: color .15s, border-color .2s var(--ease); }
+.sub-tab { transition: background-color .15s, border-color .15s, color .15s; }
+.sub-tab:hover { border-color: var(--border-strong); color: var(--text); }
+
+/* Badges & pills */
+.badge { font-weight: 500; padding: 3px 9px; }
+.pill { transition: background-color .15s; }
+
+/* Drawers, dialogs, toasts */
+.drawer { box-shadow: -18px 0 48px -12px rgba(30, 20, 96, .22); }
+.drawer-foot { box-shadow: 0 -6px 16px -12px rgba(30, 20, 96, .25); }
+.modal { border-radius: 12px; }
+.drawer-backdrop, .modal-backdrop { background: rgba(20, 16, 48, .42); backdrop-filter: blur(2px); }
+.toast { border-radius: 10px; padding: 11px 16px; font-weight: 500; animation: toast-in .25s var(--ease) both; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* Sidebar */
+.sidebar .nav-item { transition: background-color .15s, color .15s; position: relative; }
+.sidebar .nav-item.active::before { content: ''; position: absolute; left: -12px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: #b9a8ff; }
+.quick-btn { transition: background-color .15s, transform .08s; }
+.quick-btn:active { transform: translateY(1px); }
+
+/* Empty states */
+.empty { padding: 36px 16px; }
+.empty h3 { font-weight: 600; }
+.empty p { color: var(--text-3); }
+
+/* Tab rows scroll sideways only; never show a vertical scrollbar */
+.tabs, .proj-tabs, .sub-tabs { overflow-y: hidden; scrollbar-width: none; }
+.tabs::-webkit-scrollbar, .proj-tabs::-webkit-scrollbar, .sub-tabs::-webkit-scrollbar { display: none; }
+
+/* Chart month labels never spill outside their card */
+.col-labels { min-width: 0; }
+.col-labels span { min-width: 0; overflow: hidden; text-overflow: clip; }

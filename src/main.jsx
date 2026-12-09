@@ -5,6 +5,7 @@ import App from './App.jsx';
 import './styles/app.css';
 import './styles/video.css';
 import './styles/responsive.css';
+import './styles/polish.css';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
