@@ -1,0 +1,38 @@
+# Deploys the site to Vercel (project shriji-construction, Saroj's account)
+# on every push to main. Vercel's own Git deploys are switched off in
+# vercel.json, because its free plan blocks commits from another GitHub
+# account; this deploys with Saroj's Vercel token instead.
+#
+# Needs one repository secret: VERCEL_TOKEN (Saroj's Vercel → Account
+# Settings → Tokens). The IDs below are not secret.
+name: Deploy to Vercel
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: vercel-production
+  cancel-in-progress: true
+
+env:
+  VERCEL_ORG_ID: team_58XFfGrwzNWmLxyBp2FJt6S7
+  VERCEL_PROJECT_ID: prj_dfIPYIW74nC5epAA7TzkLFFnyuYI
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install Vercel CLI
+        run: npm install --global vercel@latest
+      - name: Get project settings and environment variables
+        run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+      - name: Build
+        run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+      - name: Deploy to production
+        run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
