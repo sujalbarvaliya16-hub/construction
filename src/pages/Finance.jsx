@@ -6,7 +6,7 @@ import { moneySummary, PARTY_TYPES, partyStatus, PARTY_STATUSES } from '../data/
 import ExportMenu from '../components/ExportMenu.jsx';
 import { PageHeader, Tabs, FormDrawer, ListTable, Loading, Drawer } from '../components/ui.jsx';
 import { KpiCards, StatusBadge } from '../components/Cells.jsx';
-import Transactions, { ProjectMoneyCards } from '../components/Transactions.jsx';
+import Transactions, { CompanyMoneyCards } from '../components/Transactions.jsx';
 import PaymentRequests from '../components/PaymentRequests.jsx';
 import TransactionForm from '../components/TransactionForm.jsx';
 import { ledgerRows, nameOf } from '../reports/common.js';
@@ -135,7 +135,7 @@ export default function Finance() {
         />
       )}
 
-      {tab === 'transactions' && <><ProjectMoneyCards data={data} /><Transactions data={data} rows={data.transactions} title="All transactions" /></>}
+      {tab === 'transactions' && <><CompanyMoneyCards data={data} /><Transactions data={data} rows={data.transactions} title="All transactions" /></>}
 
       {tab === 'requests' && <PaymentRequests data={data} />}
 

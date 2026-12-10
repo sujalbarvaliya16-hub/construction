@@ -3,7 +3,7 @@ import { Plus, Trash2, Wallet, Download, Pencil, Printer, SlidersHorizontal, Cal
 import { Drawer } from './ui.jsx';
 import { StatusBadge } from './Cells.jsx';
 import TransactionForm from './TransactionForm.jsx';
-import { isOpenBill, TXN_CATEGORIES, TXN_TYPES, TXN_GROUPS, mbTotal, amountInWords } from '../data/domain.js';
+import { isOpenBill, moneySummary, TXN_CATEGORIES, TXN_TYPES, TXN_GROUPS, mbTotal, amountInWords } from '../data/domain.js';
 import { deleteTransaction, paymentsOfBill, billOfPayment, openAdvances, openBillsFor, advanceTypeFor, isAdvance, settleFromAdvance, unlinkPayment } from '../data/txnLogic.js';
 import { printTransaction, excelTransaction, csvTransaction, DEFAULT_INCLUDE } from '../utils/invoice.js';
 import ExportMenu from './ExportMenu.jsx';
@@ -182,6 +182,31 @@ export function ProjectMoneyCards({ data, projectId }) {
         <div><div className="lbl">Margin <Info size={12} /></div><div className={'big ' + (sales - expense < 0 ? 'neg-val' : '')}>{money(sales - expense)}</div>
           <div className="sub">Sales: {money(sales)} | Expense: {money(expense)}</div></div>
         <div className="ico purple"><Receipt /></div>
+      </div>
+    </div>
+  );
+}
+
+// Company-wide cards on Finance → Transactions:
+// Total Invoice = every sales invoice raised, and how much of it is still unpaid.
+// Company Balance = opening balances of the cash / bank accounts + all money received − all money paid
+// (company payments without a project included).
+export function CompanyMoneyCards({ data }) {
+  const m = moneySummary(data.transactions);
+  const opening = (data.bank_accounts || []).reduce((a, b) => a + (Number(b.opening_balance) || 0), 0);
+  const balance = opening + m.received - m.paid;
+  return (
+    <div className="bal-cards">
+      <div className="bal-card">
+        <div><div className="lbl">Total Invoice</div><div className="big">{money(m.sales)}</div>
+          <div className="sub">Unpaid Invoice: {money(m.toReceive)}</div></div>
+        <div className="ico purple"><Receipt /></div>
+      </div>
+      <div className="bal-card">
+        <div><div className="lbl">Company Balance <span title="Opening balances of cash and bank accounts + money received − money paid"><Info size={12} /></span></div>
+          <div className={'big ' + (balance < 0 ? 'neg-val' : '')}>{money(balance)}</div>
+          <div className="sub">{opening ? <>Opening: {money(opening)} | </> : null}In: {money(m.received)} | Out: {money(m.paid)}</div></div>
+        <div className="ico"><Wallet /></div>
       </div>
     </div>
   );
