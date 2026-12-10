@@ -14,7 +14,9 @@ import { CORE } from './Dashboard.jsx';
 export function projectFields(data) {
   return [
     { key: 'name', label: 'Project name', required: true, placeholder: 'e.g. Patel Bungalow, Amja' },
-    { key: 'client_id', label: 'Client', type: 'select', required: true, options: data.parties.filter((p) => p.type === 'Client').map((p) => ({ value: p.id, label: p.name })), help: 'Add new clients in Library → Parties' },
+    { key: 'client_id', label: 'Client', type: 'select', required: true, options: data.parties.filter((p) => p.type === 'Client').map((p) => ({ value: p.id, label: p.name })), help: 'Not in the list? Add a new client here.',
+      // "+ Add new client" under the box: saves the client as a party and picks it.
+      addNew: { label: 'Add new client', create: ({ name, phone }) => createRow('parties', { name, phone: phone || '', type: 'Client', pid: nextNumber(data.parties, 'pid', 'PID'), opening_balance: 0 }) } },
     { key: 'location', label: 'Location', half: true },
     { key: 'status', label: 'Status', type: 'select', options: PROJECT_STATUSES, half: true, required: true },
     { key: 'start_date', label: 'Start date', type: 'date', half: true, required: true },

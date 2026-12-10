@@ -52,7 +52,7 @@ function Report({ def }) {
   }));
   const [page, setPage] = useState(0);
   const [moreFilters, setMoreFilters] = useState(false);
-  const [includeSummary, setIncludeSummary] = useState(true);
+  const [includeSummary, setIncludeSummary] = useState(false); // summary cards + summary table in the PDF / Excel / CSV
   const [printing, setPrinting] = useState(false);
 
   useEffect(() => {
@@ -106,11 +106,9 @@ function Report({ def }) {
     const scols = s.columns.filter((c) => !hidden.summary.includes(c.key));
     const dcols = def.columns.filter((c) => (!c.autoNote || noteKeys.has(c.key)) && !hidden.details.includes(c.key));
     const drows = sortRows(filtered, sorts.details, def.columns);
-    return [
-      { title: `Summary · ${s.label}`, rows: srows, columns: scols, totals: calcTotals(srows, scols) },
-      { title: 'All entries', rows: drows, columns: dcols, totals: calcTotals(drows, dcols) },
-    ];
-  }, [def, filtered, sorts, hidden, noteKeys]);
+    const entries = { title: 'All entries', rows: drows, columns: dcols, totals: calcTotals(drows, dcols) };
+    return includeSummary ? [{ title: `Summary · ${s.label}`, rows: srows, columns: scols, totals: calcTotals(srows, scols) }, entries] : [entries];
+  }, [def, filtered, sorts, hidden, noteKeys, includeSummary]);
   const pageCount = Math.max(1, Math.ceil(tableRows.length / PAGE));
   const pageRows = printing ? tableRows : tableRows.slice(page * PAGE, page * PAGE + PAGE);
 
@@ -155,7 +153,7 @@ function Report({ def }) {
           </div>
         </div>
         <div className="small" style={{ textAlign: 'right' }}>
-          Generated {fmtDate(todayISO())} · {both ? `${both[1].rows.length} entries` : `${tableRows.length} rows`}
+          Generated {fmtDate(todayISO())} · {both ? `${both[both.length - 1].rows.length} entries` : `${tableRows.length} rows`}
           <br />
           {filterSummary || 'No filters'}
         </div>
@@ -315,12 +313,12 @@ function ExportMenu({ includeSummary, setIncludeSummary, onExcel, onCSV, onPrint
             <FileText /><span>CSV<small>For Tally, Google Sheets, other tools</small></span>
           </button>
           <button className="menu-item" onClick={() => run(onPrint)}>
-            <Printer /><span>PDF<small>Summary and all entries for these filters · choose “Save as PDF”</small></span>
+            <Printer /><span>PDF<small>All entries for these filters (and the summary, if ticked below) · choose “Save as PDF”</small></span>
           </button>
           <div className="menu-sep" />
           <label className="check-row">
             <input type="checkbox" checked={includeSummary} onChange={(e) => setIncludeSummary(e.target.checked)} />
-            Include summary cards
+            Include summary (cards and summary table)
           </label>
         </Pop>
       )}

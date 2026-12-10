@@ -424,3 +424,10 @@ a.bal-card:hover { border-color: var(--brand); }
 .mb-added:hover { color: var(--brand); text-decoration: underline; }
 .mb-view td, .mb-view th { white-space: nowrap; }
 td .mb-added + .mb-added { display: flex; margin-top: 2px; }
+
+/* "+ Add new client" under a select box */
+.add-new-row { grid-column: 1 / -1; margin-top: -8px; }
+.add-new-row .link-btn { display: inline-flex; align-items: center; gap: 4px; font-weight: 500; }
+.add-new-box { grid-column: 1 / -1; display: grid; grid-template-columns: 1.4fr 1fr auto auto; gap: 8px; align-items: center; margin-top: -6px;
+  padding: 10px; border: 1px dashed var(--brand); border-radius: 8px; background: #faf9ff; }
+@media (max-width: 640px) { .add-new-box { grid-template-columns: 1fr 1fr; } }

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { X, Search, ArrowUp, ArrowDown, ChevronsUpDown, Pencil, Trash2, ArrowLeft, Inbox } from 'lucide-react';
+import { X, Search, ArrowUp, ArrowDown, ChevronsUpDown, Pencil, Trash2, ArrowLeft, Inbox, Plus } from 'lucide-react';
 import { Cell } from './Cells.jsx';
 import { sortRows } from '../reports/engine.js';
 
@@ -170,6 +170,32 @@ export function validate(fields, values) {
   return errs;
 }
 
+// "+ Add new …" under a select box: a name (and phone) saved on the spot, then picked in the box.
+function AddNewOption({ spec, onAdded }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  async function add() {
+    if (!name.trim()) return setErr('Enter a name');
+    setBusy(true); setErr('');
+    try { const row = await spec.create({ name: name.trim(), phone: phone.trim() }); onAdded(row); setOpen(false); setName(''); setPhone(''); }
+    catch (e) { setErr(e.message || 'Could not save'); }
+    finally { setBusy(false); }
+  }
+  if (!open) return <div className="add-new-row"><button type="button" className="link-btn" onClick={() => setOpen(true)}><Plus size={14} /> {spec.label}</button></div>;
+  return (
+    <div className="add-new-box">
+      <input className="input" autoFocus placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
+      <input className="input" placeholder="Phone (optional)" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
+      <button type="button" className="btn btn-primary btn-sm" onClick={add} disabled={busy}>{busy ? 'Saving…' : 'Add'}</button>
+      <button type="button" className="btn btn-sm" onClick={() => { setOpen(false); setErr(''); }}>Cancel</button>
+      {err && <div className="field-error" style={{ gridColumn: '1 / -1' }}>{err}</div>}
+    </div>
+  );
+}
+
 export function FormDrawer({ open, title, subtitle, fields, initial, onSubmit, onClose, submitLabel = 'Save', onDelete }) {
   const [values, setValues] = useState(initial || {});
   const [errors, setErrors] = useState({});
@@ -204,7 +230,10 @@ export function FormDrawer({ open, title, subtitle, fields, initial, onSubmit, o
     >
       <form className="form-grid" onSubmit={submit}>
         {fields.map((f) => (
-          <Field key={f.key} field={f} value={values[f.key]} error={errors[f.key]} onChange={(v) => setValues((s) => ({ ...s, [f.key]: v }))} />
+          <Fragment key={f.key}>
+            <Field field={f} value={values[f.key]} error={errors[f.key]} onChange={(v) => setValues((s) => ({ ...s, [f.key]: v }))} />
+            {f.addNew && <AddNewOption spec={f.addNew} onAdded={(row) => { setValues((s) => ({ ...s, [f.key]: row.id })); setErrors((e) => ({ ...e, [f.key]: undefined })); }} />}
+          </Fragment>
         ))}
         <button type="submit" hidden />
       </form>

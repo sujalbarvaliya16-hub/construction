@@ -86,33 +86,68 @@ const advanceReports = [
   },
   {
     id: 'party-advance-summary', group: 'parties', title: 'Party Advance & Settlement Summary',
-    description: 'Per party: unadjusted advance, open bills, and the balance after adjusting both.',
+    description: 'Per party (and per project): unadjusted advance, open bills, and the balance after adjusting both.',
     tables: T,
+    // One row per party and project, so the Project filter shows a party's position in that project.
+    // The "Per party" view adds a party's projects together. Opening balances and company entries
+    // (payments made without a project) sit under "Company (no project)".
     build: (d) => {
+      const NONE = 'Company (no project)';
+      const projOfNo = Object.fromEntries(d.transactions.map((t) => [t.txn_no, t.project_id || '']));
       const lines = ledgerRows(d);
-      return d.parties.map((p) => {
-        const adv = d.transactions.filter((t) => t.party_id === p.id && t.amount > 0.005 && isAdvance(t, d.transactions));
-        const bills = d.transactions.filter((t) => t.party_id === p.id && ['Sales', 'Expense'].includes(t.category));
-        const due = bills.reduce((a, t) => a + Math.max(0, t.amount - (t.settled_amount || 0)), 0);
+      const out = [];
+      d.parties.forEach((p) => {
+        const txns = d.transactions.filter((t) => t.party_id === p.id || t.to_party_id === p.id);
         const my = lines.filter((l) => l.party === p.name);
-        const balance = (Number(p.opening_balance) || 0) + my.reduce((a, l) => a + l.debit - l.credit, 0);
-        return {
-          party: p.name, party_type: p.type, party_id: p.pid, bills: bills.length, billed: bills.reduce((a, t) => a + t.amount, 0), due,
-          advance_paid: adv.filter((t) => t.type === 'Payment Out').reduce((a, t) => a + t.amount, 0),
-          advance_received: adv.filter((t) => t.type === 'Payment In').reduce((a, t) => a + t.amount, 0), balance, status: partyStatus(p.type, balance),
-        };
-      }).filter((r) => r.bills || r.advance_paid || r.advance_received || Math.abs(r.balance) > 0.5);
+        const pids = new Set([...txns.map((t) => t.project_id || ''), ...my.map((l) => projOfNo[l.txn_no] ?? '')]);
+        if (Math.abs(Number(p.opening_balance) || 0) > 0.005) pids.add('');
+        pids.forEach((pid) => {
+          const inP = (t) => (t.project_id || '') === pid;
+          const adv = txns.filter((t) => t.party_id === p.id && inP(t) && t.amount > 0.005 && isAdvance(t, d.transactions));
+          const bills = txns.filter((t) => t.party_id === p.id && inP(t) && ['Sales', 'Expense'].includes(t.category));
+          const balance = (pid ? 0 : Number(p.opening_balance) || 0) + my.filter((l) => (projOfNo[l.txn_no] ?? '') === pid).reduce((a, l) => a + l.debit - l.credit, 0);
+          const row = {
+            party: p.name, party_type: p.type, party_id: p.pid, project: pid ? nameOf(d.projectsById, pid) || '—' : NONE,
+            bills: bills.length, billed: bills.reduce((a, t) => a + t.amount, 0), due: bills.reduce((a, t) => a + Math.max(0, t.amount - (t.settled_amount || 0)), 0),
+            advance_paid: adv.filter((t) => t.type === 'Payment Out').reduce((a, t) => a + t.amount, 0),
+            advance_received: adv.filter((t) => t.type === 'Payment In').reduce((a, t) => a + t.amount, 0), balance, status: partyStatus(p.type, balance),
+          };
+          if (row.bills || row.advance_paid || row.advance_received || Math.abs(row.balance) > 0.5) out.push(row);
+        });
+      });
+      return out;
     },
-    columns: [col('party', 'Party'), col('party_type', 'Type'), col('bills', 'Bills', 'number'), col('billed', 'Billed', 'money', { total: true }), col('due', 'Open bills due', 'money', { total: true }),
+    columns: [col('party', 'Party'), col('project', 'Project'), col('party_type', 'Type'), col('bills', 'Bills', 'number'), col('billed', 'Billed', 'money', { total: true }), col('due', 'Open bills due', 'money', { total: true }),
       col('advance_paid', 'Advance paid', 'money', { total: true }), col('advance_received', 'Advance received', 'money', { total: true }), col('balance', 'Net balance', 'money', { total: true, signed: true }), col('status', 'Status', 'status')],
-    filters: [f.party, { key: 'party_type', label: 'Party type', type: 'select' }, f.status],
+    filters: [f.project, f.party, { key: 'party_type', label: 'Party type', type: 'select' }, f.status],
     defaultSort: { key: 'due', dir: 'desc' },
-    cards: (rows) => [
-      { label: 'To Receive', value: sum(rows.filter((r) => r.status === 'To Receive'), 'balance'), format: 'money', tone: 'positive' },
-      { label: 'To Pay', value: -sum(rows.filter((r) => r.status === 'To Pay'), 'balance'), format: 'money', tone: 'negative' },
-      { label: 'Advance Paid', value: sum(rows.filter((r) => r.status === 'Advance Paid'), 'balance'), format: 'money' },
-      { label: 'Advance Received', value: -sum(rows.filter((r) => r.status === 'Advance Received'), 'balance'), format: 'money' },
-    ],
+    summary: {
+      label: 'Per party',
+      group: (r) => r.party,
+      fields: (g) => {
+        const balance = sum(g, 'balance');
+        return {
+          party: g[0].party, party_type: g[0].party_type, projects: g.length, bills: sum(g, 'bills'), billed: sum(g, 'billed'), due: sum(g, 'due'),
+          advance_paid: sum(g, 'advance_paid'), advance_received: sum(g, 'advance_received'), balance, status: partyStatus(g[0].party_type, balance),
+        };
+      },
+      columns: [col('party', 'Party'), col('party_type', 'Type'), col('projects', 'Projects', 'number'), col('bills', 'Bills', 'number'), col('billed', 'Billed', 'money', { total: true }),
+        col('due', 'Open bills due', 'money', { total: true }), col('advance_paid', 'Advance paid', 'money', { total: true }), col('advance_received', 'Advance received', 'money', { total: true }),
+        col('balance', 'Net balance', 'money', { total: true, signed: true }), col('status', 'Status', 'status')],
+      defaultSort: { key: 'due', dir: 'desc' },
+    },
+    // Cards net each party's projects first, so a party owed in one project and owing in another counts once.
+    cards: (rows) => {
+      const per = {};
+      rows.forEach((r) => { const x = (per[r.party] = per[r.party] || { type: r.party_type, bal: 0 }); x.bal += r.balance; });
+      const list = Object.values(per).map((x) => ({ balance: x.bal, status: partyStatus(x.type, x.bal) }));
+      return [
+        { label: 'To Receive', value: sum(list.filter((r) => r.status === 'To Receive'), 'balance'), format: 'money', tone: 'positive' },
+        { label: 'To Pay', value: -sum(list.filter((r) => r.status === 'To Pay'), 'balance'), format: 'money', tone: 'negative' },
+        { label: 'Advance Paid', value: sum(list.filter((r) => r.status === 'Advance Paid'), 'balance'), format: 'money' },
+        { label: 'Advance Received', value: -sum(list.filter((r) => r.status === 'Advance Received'), 'balance'), format: 'money' },
+      ];
+    },
     charts: (rows) => [{ title: 'Parties by status', kind: 'bars', format: 'number', items: groupSum(rows, 'status', null) }],
   },
 ];
