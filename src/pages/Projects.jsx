@@ -10,13 +10,17 @@ import { nameOf } from '../reports/common.js';
 import { money, moneyShort, todayISO } from '../utils/format.js';
 import { initials } from '../components/ProjectHeader.jsx';
 import { CORE } from './Dashboard.jsx';
+import { partyFields } from './Finance.jsx';
 
 export function projectFields(data) {
   return [
     { key: 'name', label: 'Project name', required: true, placeholder: 'e.g. Patel Bungalow, Amja' },
     { key: 'client_id', label: 'Client', type: 'select', required: true, options: data.parties.filter((p) => p.type === 'Client').map((p) => ({ value: p.id, label: p.name })), help: 'Not in the list? Add a new client here.',
       // "+ Add new client" under the box: saves the client as a party and picks it.
-      addNew: { label: 'Add new client', create: ({ name, phone }) => createRow('parties', { name, phone: phone || '', type: 'Client', pid: nextNumber(data.parties, 'pid', 'PID'), opening_balance: 0 }) } },
+      addNew: {
+        label: 'Add new client', title: 'Add party', fields: partyFields(), initial: { type: 'Client', opening_balance: 0 },
+        create: (x) => createRow('parties', { ...x, type: x.type || 'Client', pid: nextNumber(data.parties, 'pid', 'PID'), opening_balance: Number(x.opening_balance) || 0 }),
+      } },
     { key: 'location', label: 'Location', half: true },
     { key: 'status', label: 'Status', type: 'select', options: PROJECT_STATUSES, half: true, required: true },
     { key: 'start_date', label: 'Start date', type: 'date', half: true, required: true },

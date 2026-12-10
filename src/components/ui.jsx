@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { createPortal } from 'react-dom';
 import { X, Search, ArrowUp, ArrowDown, ChevronsUpDown, Pencil, Trash2, ArrowLeft, Inbox, Plus } from 'lucide-react';
 import { Cell } from './Cells.jsx';
 import { sortRows } from '../reports/engine.js';
@@ -184,7 +185,19 @@ function AddNewOption({ spec, onAdded }) {
     catch (e) { setErr(e.message || 'Could not save'); }
     finally { setBusy(false); }
   }
-  if (!open) return <div className="add-new-row"><button type="button" className="link-btn" onClick={() => setOpen(true)}><Plus size={14} /> {spec.label}</button></div>;
+  const link = <div className="add-new-row"><button type="button" className="link-btn" onClick={() => setOpen(true)}><Plus size={14} /> {spec.label}</button></div>;
+  // With a full form (spec.fields), the whole form opens in its own drawer on top of this one.
+  if (spec.fields) return (
+    <>
+      {link}
+      {open && createPortal(
+        <div className="stacked-drawer">
+          <FormDrawer open title={spec.title || spec.label} fields={spec.fields} initial={spec.initial || {}} submitLabel="Save"
+            onClose={() => setOpen(false)} onSubmit={async (x) => onAdded(await spec.create(x))} />
+        </div>, document.body)}
+    </>
+  );
+  if (!open) return link;
   return (
     <div className="add-new-box">
       <input className="input" autoFocus placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
