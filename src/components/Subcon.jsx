@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, ArrowLeft, Ruler, Pencil, Trash2, Check, FileText, Printer, HandCoins, X, ClipboardList } from 'lucide-react';
+import { Plus, ArrowLeft, Ruler, Pencil, Trash2, Check, FileText, Printer, HandCoins, ClipboardList } from 'lucide-react';
 import { Drawer, Field, validate, ListTable, ProgressBar, Tabs, FormDrawer, Empty } from './ui.jsx';
 import { StatusBadge } from './Cells.jsx';
 import MeasurementBook from './MeasurementBook.jsx';
@@ -61,7 +61,8 @@ export default function SubconTab({ data, projectId }) {
 function WorkOrderView({ wo, data, onBack, onEdit }) {
   const [tab, setTab] = useState('items');
   const [measure, setMeasure] = useState(null); // item
-  const [viewMb, setViewMb] = useState(null); // item whose order measurement is shown
+  const [viewMb, setViewMb] = useState(null); // item whose order measurement is open for editing
+  const [editMeas, setEditMeas] = useState(null); // one work-done measurement row being edited
   const [billing, setBilling] = useState(false);
   const [viewTxn, setViewTxn] = useState(null);
   const [paying, setPaying] = useState(null);
@@ -81,6 +82,21 @@ function WorkOrderView({ wo, data, onBack, onEdit }) {
       });
     }
     setMeasure(null);
+  }
+
+  // "1 Added" → change the item's order measurement; its total becomes the item's quantity again.
+  async function saveOrderMb(rows, total, day) {
+    const items = wo.items.map((x) => (x.id === viewMb.id ? { ...x, mb: rows, mb_date: day, ...(rows.length ? { qty: total } : {}) } : x));
+    await updateRow('work_orders', wo.id, { items });
+    setViewMb(null);
+  }
+
+  // Measurement book tab → change one work-done row (one row in, one row out; an emptied row is deleted).
+  async function saveEditedMeas(rows, _total, day) {
+    const r = rows[0];
+    if (!r) await deleteRow('measurements', editMeas.id);
+    else await updateRow('measurements', editMeas.id, { date: day, description: r.description || editMeas.item, location: r.location, nos: r.nos, length: r.length, width: r.width, height: r.height, deduct: !!r.deduct, qty: r.qty });
+    setEditMeas(null);
   }
 
   function printWO() {
@@ -137,7 +153,7 @@ function WorkOrderView({ wo, data, onBack, onEdit }) {
                   {s.items.map((i, k) => (
                     <tr key={i.id}>
                       <td>{k + 1}</td><td>{i.name}{i.task_id && <div className="muted" style={{ fontSize: 11.5 }}>BOQ: {nameOf(data.tasksById, i.task_id)}</div>}</td>
-                      <td className="nowrap">{i.mb?.length ? <button className="mb-added" onClick={() => setViewMb(i)} title="See the measurement">{i.mb.length} Added <ClipboardList size={14} /></button> : <span className="muted">—</span>}</td>
+                      <td className="nowrap">{i.mb?.length ? <button className="mb-added" onClick={() => setViewMb(i)} title="See or change the measurement">{i.mb.length} Added <ClipboardList size={14} /></button> : <span className="muted">—</span>}</td>
                       <td className="right num">{money(i.rate)}</td><td className="right num">{i.qty} {i.unit}</td><td className="right num">{i.measured} {i.unit}</td>
                       <td style={{ minWidth: 120 }}><ProgressBar value={i.qty ? (i.measured / i.qty) * 100 : 0} /></td>
                       <td className="right num">{i.billed}</td><td className="right num">{i.unbilled}</td><td className="right num">{money(i.qty * i.rate)}</td>
@@ -189,7 +205,7 @@ function WorkOrderView({ wo, data, onBack, onEdit }) {
       )}
 
       {tab === 'measurements' && (
-        <ListTable rows={measurements} defaultSort={{ key: 'date', dir: 'desc' }} onDelete={(r) => deleteRow('measurements', r.id)}
+        <ListTable rows={measurements} defaultSort={{ key: 'date', dir: 'desc' }} onRowClick={setEditMeas} onEdit={setEditMeas} onDelete={(r) => deleteRow('measurements', r.id)}
           columns={[
             { key: 'date', label: 'Date', type: 'date' }, { key: 'item', label: 'Item', wrap: true }, { key: 'description', label: 'Description', wrap: true }, { key: 'location', label: 'Location' },
             { key: 'nos', label: 'Nos', type: 'number' }, { key: 'length', label: 'L', type: 'number' }, { key: 'width', label: 'W', type: 'number' }, { key: 'height', label: 'H', type: 'number' },
@@ -197,7 +213,11 @@ function WorkOrderView({ wo, data, onBack, onEdit }) {
           ]} />
       )}
 
-      {viewMb && <MeasurementView item={viewMb} date={viewMb.mb_date} onClose={() => setViewMb(null)} />}
+      <MeasurementBook open={!!viewMb} title={viewMb ? `${viewMb.name} · ${wo.wo_no}` : ''} unit={viewMb?.unit} rows={viewMb?.mb} date={viewMb?.mb_date}
+        onClose={() => setViewMb(null)} onSave={saveOrderMb} />
+      <MeasurementBook open={!!editMeas} title={editMeas ? `${editMeas.item} · ${wo.wo_no}` : ''} unit={editMeas?.unit} date={editMeas?.date}
+        rows={editMeas ? [{ description: editMeas.description, location: editMeas.location, nos: editMeas.nos ?? '', length: editMeas.length ?? '', width: editMeas.width ?? '', height: editMeas.height ?? '', deduct: !!editMeas.deduct }] : []}
+        onClose={() => setEditMeas(null)} onSave={saveEditedMeas} />
       <MeasurementBook open={!!measure} title={measure ? `${measure.name} · ${wo.wo_no}` : ''} unit={measure?.unit} onClose={() => setMeasure(null)} onSave={saveMeasurements} />
       <TransactionForm open={billing} onClose={() => setBilling(false)} data={data} workOrderId={wo.id} />
       <TransactionForm open={!!paying} onClose={() => setPaying(null)} data={data} againstBill={paying} />
@@ -319,36 +339,3 @@ function WorkOrderForm({ open, wo, data, projectId, onClose, onSaved }) {
   );
 }
 
-// Read-only Measurement Book of a work order item (the "1 Added" link in the items table).
-function MeasurementView({ item, date: day, onClose }) {
-  const fmt = (n) => (n === '' || n == null ? '' : Number(n).toLocaleString('en-IN', { maximumFractionDigits: 3 }));
-  return (
-    <div className="modal-backdrop mb-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="mb-modal" role="dialog" aria-modal="true" aria-label="Measurement Book">
-        <header className="mb-head">
-          <div className="mb-title"><h2>Measurement Book</h2><p>{item.name}</p></div>
-          {day && <span className="mb-date">{date(day)}</span>}
-          <button className="mb-close" onClick={onClose} aria-label="Close"><X size={18} /></button>
-        </header>
-        <div className="mb-body">
-          <div className="mb-bar"><span className="mb-label">Measurements</span></div>
-          <div className="table-wrap">
-            <table className="mini-table mb-view">
-              <thead><tr><th>Description</th><th>Location</th><th className="right">Nos</th><th className="right">L</th><th className="right">W</th><th className="right">H</th><th className="right">Qty</th></tr></thead>
-              <tbody>
-                {item.mb.map((r, k) => (
-                  <tr key={k} className={r.deduct ? 'neg-val' : ''}>
-                    <td>{r.deduct ? 'Deduct: ' : ''}{r.description || '—'}</td><td>{r.location || '—'}</td>
-                    <td className="right num">{fmt(r.nos)}</td><td className="right num">{fmt(r.length)}</td><td className="right num">{fmt(r.width)}</td><td className="right num">{fmt(r.height)}</td>
-                    <td className="right num"><b>{r.deduct ? '−' : ''}{fmt(Math.abs(r.qty))}</b></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="mb-sub"><span>Subtotal</span><b>{fmt(mbTotal(item.mb, item.unit))} {item.unit}</b></div>
-        </div>
-      </div>
-    </div>
-  );
-}
