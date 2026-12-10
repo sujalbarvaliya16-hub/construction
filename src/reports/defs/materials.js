@@ -40,7 +40,7 @@ function purchaseItemRows(d) {
     const grn = grnNo && grnByNo[grnNo];
     const party = d.partiesById[t.party_id] || {};
     const paid = Math.min(t.amount || 0, t.settled_amount || 0);
-    return items.map((i) => {
+    return items.map((i, n) => {
       const m = i.material_id && d.materialsById[i.material_id];
       const basic = Number(i.amount) || (Number(i.qty) || 0) * (Number(i.rate) || 0);
       const share = basic / sub;
@@ -51,7 +51,9 @@ function purchaseItemRows(d) {
         project: nameOf(d.projectsById, t.project_id), material: m?.name || i.name || '—', specification: i.description || '', unit: m?.unit || i.unit || '',
         rate: Number(i.rate) || 0, qty: Number(i.qty) || 0, basic, tax, discount, total: basic + tax - discount, category: m?.category || '',
         grn_no: grnNo || '', note: t.description && !grnNo ? t.description : '', created_by: nameOf(d.usersById, t.created_by),
-        status: t.status || (paid >= (t.amount || 0) - 0.5 ? 'Paid' : 'Unpaid'), bill_amount: t.amount || 0, bill_paid: paid, bill_unpaid: Math.max(0, (t.amount || 0) - paid),
+        status: t.status || (paid >= (t.amount || 0) - 0.5 ? 'Paid' : 'Unpaid'),
+        // The bill's own amounts go on its first line only, so they are not repeated and add up right.
+        bill_amount: n ? null : t.amount || 0, bill_paid: n ? null : paid, bill_unpaid: n ? null : Math.max(0, (t.amount || 0) - paid),
       };
     });
   });
@@ -69,10 +71,10 @@ export const materialReports = [
       col('party', 'Party name'), col('gstin', 'Party GST', 'text', { hidden: true }), col('date', 'Purchase date', 'date'), col('txn_no', 'Purchase no.'),
       col('document_no', 'Vendor bill no.', 'text', { hidden: true }), col('receiving_date', 'Receiving date', 'date', { hidden: true }), col('project', 'Project'),
       col('material', 'Material'), col('specification', 'Specification', 'text', { hidden: true }), col('unit', 'Unit'), col('rate', 'Unit price', 'money'),
-      col('qty', 'Quantity', 'number', { total: true }), col('basic', 'Basic amount', 'money', { total: true }), col('tax', 'Tax', 'money', { total: true }),
+      col('qty', 'Quantity', 'number', { total: 'sameUnit' }), col('basic', 'Basic amount', 'money', { total: true }), col('tax', 'Tax', 'money', { total: true }),
       col('discount', 'Discount', 'money', { total: true, hidden: true }), col('total', 'Total amount', 'money', { total: true }), col('category', 'Material category', 'text', { hidden: true }),
       col('grn_no', 'GRN no.', 'text', { hidden: true }), col('note', 'Remark'), col('created_by', 'Created by', 'text', { hidden: true }), col('status', 'Expense status', 'status'),
-      col('bill_amount', 'Expense amount', 'money'), col('bill_paid', 'Expense paid', 'money'), col('bill_unpaid', 'Unpaid expense', 'money'),
+      col('bill_amount', 'Bill amount', 'money', { total: true }), col('bill_paid', 'Bill paid', 'money', { total: true }), col('bill_unpaid', 'Bill unpaid', 'money', { total: true }),
     ],
     filters: [{ key: 'date', label: 'Purchase date', type: 'date' }, projectF, materialF, { key: 'party', label: 'Party', type: 'select' }, { key: 'category', label: 'Material category', type: 'select' }, { key: 'status', label: 'Expense status', type: 'select' }],
     defaultSort: { key: 'date', dir: 'desc' },
@@ -83,18 +85,17 @@ export const materialReports = [
         const qty = sum(g, 'qty'), basic = sum(g, 'basic');
         return { party: g[0].party, material: g[0].material, unit: g[0].unit, bills: new Set(g.map((r) => r.txn_no)).size, qty, rate: qty ? basic / qty : 0, basic, total: sum(g, 'total') };
       },
-      columns: [col('party', 'Party name'), col('material', 'Material'), col('bills', 'Bills', 'number'), col('qty', 'Quantity', 'number', { total: true }), col('unit', 'Unit'),
+      columns: [col('party', 'Party name'), col('material', 'Material'), col('bills', 'Bills', 'number'), col('qty', 'Quantity', 'number', { total: 'sameUnit' }), col('unit', 'Unit'),
         col('rate', 'Avg unit price', 'money'), col('basic', 'Basic amount', 'money', { total: true }), col('total', 'Total amount', 'money', { total: true })],
       defaultSort: { key: 'total', dir: 'desc' },
     },
     cards: (rows) => {
       const qty = sum(rows, 'qty'), basic = sum(rows, 'basic');
-      const bills = {}; rows.forEach((r) => { bills[r.txn_no] = r.bill_unpaid; });
       return [
-        { label: 'Quantity bought', value: qty, format: 'number', note: `${rows.length} item lines` },
-        { label: 'Avg unit price', value: qty ? basic / qty : 0, format: 'money', note: 'Basic amount ÷ quantity' },
+        { label: 'Quantity bought', value: new Set(rows.map((r) => r.unit)).size > 1 ? null : qty, format: 'number', note: new Set(rows.map((r) => r.unit)).size > 1 ? 'Pick one material to add up' : `${rows.length} item lines` },
+        { label: 'Avg unit price', value: qty && new Set(rows.map((r) => r.unit)).size <= 1 ? basic / qty : null, format: 'money', note: 'Basic amount ÷ quantity' },
         { label: 'Total amount', value: sum(rows, 'total'), format: 'money', note: `Basic ${Math.round(basic).toLocaleString('en-IN')}` },
-        { label: 'Unpaid on these bills', value: Object.values(bills).reduce((a, x) => a + x, 0), format: 'money', tone: 'negative' },
+        { label: 'Unpaid on these bills', value: sum(rows, 'bill_unpaid'), format: 'money', tone: 'negative' },
       ];
     },
     charts: (rows) => [

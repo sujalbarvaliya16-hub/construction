@@ -148,3 +148,6 @@ a.list-row:hover, button.list-row:hover { background: #f7f5fe !important; }
   .print-section-title { display: block; font-size: 13px; margin: 6px 0; break-after: avoid; }
   .print-section-title small { font-weight: 400; color: #555; }
 }
+@media print {
+  .print-same { display: block; font-size: 11px; font-weight: 500; color: #333; margin-top: 2px; }
+}

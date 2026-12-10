@@ -51,6 +51,7 @@ export function formatValue(v, type) {
 }
 
 export function formatCard(v, type) {
+  if (v === null || v === undefined) return '—';
   if (type === 'money') return money(v);
   if (type === 'percent') return percent(v);
   return number(v);

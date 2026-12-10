@@ -117,7 +117,10 @@ export function sortRows(rows, sort, columns) {
 export function totals(rows, columns) {
   const t = {};
   columns.forEach((c) => {
-    if (c.total) t[c.key] = rows.reduce((s, r) => s + (Number(r[c.key]) || 0), 0);
+    if (!c.total) return;
+    // total: 'sameUnit' — adding up quantities only makes sense for one unit (not bricks + bags of cement).
+    if (c.total === 'sameUnit' && new Set(rows.map((r) => r.unit)).size > 1) return;
+    t[c.key] = rows.reduce((s, r) => s + (Number(r[c.key]) || 0), 0);
   });
   return t;
 }

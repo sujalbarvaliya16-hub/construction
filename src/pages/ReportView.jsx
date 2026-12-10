@@ -80,8 +80,8 @@ function Report({ def }) {
   const charts = useMemo(() => def.charts(filtered), [def, filtered]);
 
   // The added Note column only shows when at least one row has a note.
-  const anyNote = useMemo(() => baseRows.some((r) => r.note), [baseRows]);
-  const allColumns = view === 'summary' ? def.summary.columns : def.columns.filter((c) => !c.autoNote || anyNote);
+  const noteKeys = useMemo(() => new Set(def.columns.filter((c) => c.autoNote && baseRows.some((r) => r[c.key])).map((c) => c.key)), [def, baseRows]);
+  const allColumns = view === 'summary' ? def.summary.columns : def.columns.filter((c) => !c.autoNote || noteKeys.has(c.key));
   const columns = allColumns.filter((c) => !hidden[view].includes(c.key));
   const sort = sorts[view];
 
@@ -104,13 +104,13 @@ function Report({ def }) {
     const raw = summarize(filtered, s.group, s.fields, filtered);
     const srows = s.order && (!ss || ss === s.defaultSort) ? [...raw].sort(s.order) : sortRows(raw, ss, s.columns);
     const scols = s.columns.filter((c) => !hidden.summary.includes(c.key));
-    const dcols = def.columns.filter((c) => (!c.autoNote || anyNote) && !hidden.details.includes(c.key));
+    const dcols = def.columns.filter((c) => (!c.autoNote || noteKeys.has(c.key)) && !hidden.details.includes(c.key));
     const drows = sortRows(filtered, sorts.details, def.columns);
     return [
       { title: `Summary · ${s.label}`, rows: srows, columns: scols, totals: calcTotals(srows, scols) },
       { title: 'All entries', rows: drows, columns: dcols, totals: calcTotals(drows, dcols) },
     ];
-  }, [def, filtered, sorts, hidden, anyNote]);
+  }, [def, filtered, sorts, hidden, noteKeys]);
   const pageCount = Math.max(1, Math.ceil(tableRows.length / PAGE));
   const pageRows = printing ? tableRows : tableRows.slice(page * PAGE, page * PAGE + PAGE);
 
@@ -259,15 +259,23 @@ function Report({ def }) {
             <p>Try a wider date range or remove a filter.</p>
             {(nActive > 0 || search) && <button className="btn" style={{ marginTop: 12 }} onClick={resetFilters}><RotateCcw /> Reset filters</button>}
           </div>
-        ) : printing && both ? (
-          both.map((b) => (
-            <div key={b.title} className="print-section">
-              <h3 className="print-section-title">{b.title} <small>· {b.rows.length.toLocaleString('en-IN')} rows</small></h3>
-              <DataTable rows={b.rows} columns={b.columns} sort={null} onSort={() => {}} totals={b.totals} startIndex={0} />
-            </div>
-          ))
+        ) : printing ? (
+          (both || [{ title: null, rows: tableRows, columns, totals }]).map((b) => {
+            const sq = squeeze(b.rows, b.columns);
+            return (
+              <div key={b.title || 'table'} className="print-section">
+                {(b.title || sq.same.length > 0) && (
+                  <h3 className="print-section-title">
+                    {b.title}{b.title && <small> · {b.rows.length.toLocaleString('en-IN')} rows</small>}
+                    {sq.same.length > 0 && <span className="print-same">{sq.same.map(([k, x]) => `${k}: ${x}`).join(' · ')}</span>}
+                  </h3>
+                )}
+                <DataTable rows={b.rows} columns={sq.columns} sort={null} onSort={() => {}} totals={b.totals} startIndex={0} />
+              </div>
+            );
+          })
         ) : (
-          <DataTable rows={pageRows} columns={columns} sort={sort} onSort={onSort} totals={totals} startIndex={printing ? 0 : page * PAGE} />
+          <DataTable rows={pageRows} columns={columns} sort={sort} onSort={onSort} totals={totals} startIndex={page * PAGE} />
         )}
         {!printing && tableRows.length > PAGE && (
           <div className="pager">
@@ -344,4 +352,19 @@ function ColumnPicker({ columns, hidden, onChange }) {
       )}
     </div>
   );
+}
+
+// For the PDF: a text column showing the same value on every row (one project, one unit…) is taken out
+// of the table and written once above it, so the table has room for the columns that differ.
+function squeeze(rows, columns) {
+  if (rows.length < 2) return { columns, same: [] };
+  const same = [];
+  const keep = columns.filter((c) => {
+    if (c.type !== 'text') return true;
+    const v = rows[0][c.key];
+    if (v == null || v === '' || !rows.every((r) => r[c.key] === v)) return true;
+    same.push([c.label, v]);
+    return false;
+  });
+  return keep.length >= 2 ? { columns: keep, same } : { columns, same: [] };
 }

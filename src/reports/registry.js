@@ -25,7 +25,7 @@ export const GROUPS = [
 const NOTE_KEYS = ['description', 'note', 'remarks'];
 function withNote(r) {
   const own = r.columns.find((c) => NOTE_KEYS.includes(c.key));
-  if (own) return { ...r, columns: r.columns.map((c) => (c === own ? { ...c, hidden: false, label: c.key === 'description' && c.label === 'Description' && r.group !== 'subcon' ? 'Note' : c.label } : c)) };
+  if (own) return { ...r, columns: r.columns.map((c) => (c === own ? { ...c, hidden: false, autoNote: true, label: c.key === 'description' && c.label === 'Description' && r.group !== 'subcon' ? 'Note' : c.label } : c)) };
   return {
     ...r,
     build: (d) => r.build(d).map((x) => ({ ...x, note: x.note ?? x.description ?? x.remarks ?? '' })),
