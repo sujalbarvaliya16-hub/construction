@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, Link, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, FileText, Home, Wallet, IdCard, Package, BookOpen, Settings, Trash2, ChevronDown, ChevronRight, ClipboardList, ArrowLeftRight, CalendarCheck, BarChart3, Pin, LogOut } from 'lucide-react';
+import { LayoutDashboard, FileText, Home, Wallet, IdCard, Package, BookOpen, Settings, Trash2, ChevronDown, ChevronRight, ClipboardList, ArrowLeftRight, CalendarCheck, BarChart3, Pin, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useData } from '../data/hooks.js';
 import { db } from '../data/db.js';
 import { logout } from '../data/storage/apiStore.js';
@@ -32,7 +32,14 @@ function visibleNav(nav, canSee) {
 
 export default function Sidebar() {
   const { data } = useData(['company', 'projects']);
-  const [pinsOpen, setPinsOpen] = useState(true);
+  const [pinsOpen, setPinsOpen] = useState(() => localStorage.getItem('bl.side.pins') !== '0');
+  // Desktop only: fold the sidebar down to a narrow strip of icons (remembered on this device).
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('bl.side.collapsed') === '1');
+  useEffect(() => {
+    document.documentElement.classList.toggle('side-collapsed', collapsed);
+    localStorage.setItem('bl.side.collapsed', collapsed ? '1' : '0');
+  }, [collapsed]);
+  const togglePins = () => { localStorage.setItem('bl.side.pins', pinsOpen ? '0' : '1'); setPinsOpen(!pinsOpen); };
   const navigate = useNavigate();
   const company = data?.company?.[0];
   const access = useAccess();
@@ -61,28 +68,37 @@ export default function Sidebar() {
       <nav className="side-nav">
         {visibleNav(NAV, canSee).map((n, i) =>
           n.divider ? <div key={i} className="side-divider" /> : (
-            <NavLink key={n.to} to={n.to} className={({ isActive }) => 'nav-item' + (isActive ? ' active' : '')}>
-              <n.icon /> {n.label}
+            <NavLink key={n.to} to={n.to} title={collapsed ? n.label : undefined} className={({ isActive }) => 'nav-item' + (isActive ? ' active' : '')}>
+              <n.icon /> <span className="nav-txt">{n.label}</span>
             </NavLink>
           )
         )}
-        {db.name === 'api' && <button className="nav-item" style={{ background: 'none', border: 0, font: 'inherit', cursor: 'pointer', textAlign: 'left' }} onClick={() => confirm('Log out of this browser?') && logout()}><LogOut /> Log out</button>}
-        <button className="pins-head" onClick={() => setPinsOpen(!pinsOpen)}>Pinned Projects {pinsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button>
+        <div className="side-divider pins-divider" />
+        <button className="pins-head" onClick={togglePins}>Pinned Projects {pinsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button>
         {pinsOpen && (
-          <>
+          <div className="pins">
             {pinned.map((p) => (
               <NavLink key={p.id} to={`/projects/${p.id}`} className={({ isActive }) => 'nav-item pin' + (isActive ? ' active' : '')}><Pin size={14} /> <span className="ellipsis">{p.name}</span></NavLink>
             ))}
+            {pinned.length === 0 && <div className="pins-empty">No pinned project yet</div>}
             <Link to="/projects" className="view-all">View All <ChevronRight size={14} /></Link>
-          </>
+          </div>
         )}
       </nav>
       <div className="quick-grid">
         {quick.map((q) => (
-          <button key={q.label} className="quick-btn" onClick={() => navigate(q.to)}><q.icon /><span>{q.label}</span></button>
+          <button key={q.label} className="quick-btn" title={q.label} onClick={() => navigate(q.to)}><q.icon /><span>{q.label}</span></button>
         ))}
       </div>
       <SyncStatus />
+      <div className="side-actions">
+        {db.name === 'api' && (
+          <button className="side-act" title="Log out" onClick={() => confirm('Log out of this browser?') && logout()}><LogOut /><span className="nav-txt">Log out</span></button>
+        )}
+        <button className="side-act side-fold" title={collapsed ? 'Open the menu' : 'Close the menu'} aria-label={collapsed ? 'Open the menu' : 'Close the menu'} onClick={() => setCollapsed(!collapsed)}>
+          {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+        </button>
+      </div>
       <div className="sidebar-foot">© {company?.name || 'Shriji Construction'} | v1.0</div>
     </aside>
   );
