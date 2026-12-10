@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Plus, Pencil } from 'lucide-react';
 import { useData, useTabParam, nextNumber } from '../data/hooks.js';
@@ -9,6 +9,7 @@ import { KpiCards, StatusBadge } from '../components/Cells.jsx';
 import Transactions, { ProjectMoneyCards } from '../components/Transactions.jsx';
 import PaymentRequests from '../components/PaymentRequests.jsx';
 import ProjectHeader, { initials } from '../components/ProjectHeader.jsx';
+import ExportMenu from '../components/ExportMenu.jsx';
 import ProjectDashboard from '../components/ProjectDashboard.jsx';
 import TransactionForm from '../components/TransactionForm.jsx';
 import SubconTab from '../components/Subcon.jsx';
@@ -31,6 +32,7 @@ export default function ProjectDetail() {
   const [form, setForm] = useState(null); // { kind, row }
   const [openParty, setOpenParty] = useState(null); // party row shown in the detail drawer
   const [newEntry, setNewEntry] = useState(false);
+  const partiesOnScreen = useRef({ rows: null, q: '' }); // party list after search and sort, for the export
 
   const p = data?.projectsById[id];
   const v = useMemo(() => {
@@ -225,10 +227,23 @@ export default function ProjectDetail() {
         const toPay = -rows.filter((r) => r.status === 'To Pay').reduce((a, r) => a + r.balance, 0);
         const toRecv = rows.filter((r) => r.status === 'To Receive').reduce((a, r) => a + r.balance, 0);
         const COLORS = ['#16a34a', '#f59e0b', '#5b3fd6', '#e11d48', '#0ea5e9', '#a855f7'];
+        const phoneOf = (name) => data.parties.find((x) => x.name === name)?.phone || '';
+        // All parties of this project (as filtered and searched on screen), with their balance in this project.
+        const exportParties = () => {
+          const shown = (partiesOnScreen.current.rows || rows).map((r) => ({ ...r, phone: phoneOf(r.party), amount: Math.abs(r.balance) }));
+          return {
+            company: data.company[0]?.name, logo: data.company[0]?.logo, title: `Parties - ${p.name}`,
+            filterText: [partyType, partiesOnScreen.current.q && `search “${partiesOnScreen.current.q}”`].filter(Boolean).join(', '), rowCount: shown.length, rows: shown,
+            columns: [{ key: 'party', label: 'Party', type: 'text' }, { key: 'party_type', label: 'Type', type: 'text' }, { key: 'phone', label: 'Phone', type: 'text' },
+              { key: 'debit', label: 'Debit', type: 'money' }, { key: 'credit', label: 'Credit', type: 'money' }, { key: 'amount', label: 'Balance', type: 'money' }, { key: 'status', label: 'Status', type: 'text' }],
+            totals: { debit: shown.reduce((a, r) => a + r.debit, 0), credit: shown.reduce((a, r) => a + r.credit, 0) },
+          };
+        };
         return (
           <>
             <div className="toolbar-row">
               <select className="input select-sm" value={partyType} onChange={(e) => setPartyType(e.target.value)} aria-label="Type"><option value="">Type</option>{[...new Set(v.parties.map((r) => r.party_type))].map((t) => <option key={t}>{t}</option>)}</select>
+              <ExportMenu build={exportParties} className="btn" label=" All parties" />
               <div style={{ flex: 1 }} />
               <div className="mini-card"><small>Advance Paid</small><b>{money(advPaid)}</b></div>
               <div className="mini-card"><small>To Receive</small><b>{money(toRecv)}</b></div>
@@ -236,6 +251,7 @@ export default function ProjectDetail() {
             </div>
             <ListTable
               rows={rows}
+              onShown={(r, q) => { partiesOnScreen.current = { rows: r, q }; }}
               onRowClick={setOpenParty}
               defaultSort={{ key: 'balance', dir: 'desc' }}
               columns={[
@@ -256,11 +272,20 @@ export default function ProjectDetail() {
         const credit = mine.reduce((a, l) => a + l.credit, 0);
         const bal = debit - credit;
         const status = partyStatus(openParty.party_type, bal);
+        // This party's statement in this project only.
+        const statement = () => ({
+          company: data.company[0]?.name, logo: data.company[0]?.logo, title: `Statement - ${openParty.party} - ${p.name}`,
+          filterText: [openParty.party_type, rec.phone, `${status} ${money(Math.abs(bal))}`].filter(Boolean).join(' · '), rowCount: mine.length,
+          rows: mine.map((l) => ({ ...l, entry: `${l.txn_type} ${l.txn_no || ''}`.trim() })),
+          columns: [{ key: 'date', label: 'Date', type: 'date' }, { key: 'entry', label: 'Entry', type: 'text' }, { key: 'description', label: 'Details', type: 'text' },
+            { key: 'debit', label: 'Debit', type: 'money' }, { key: 'credit', label: 'Credit', type: 'money' }, { key: 'balance', label: 'Balance', type: 'money' }],
+          totals: { debit, credit },
+        });
         return (
           <>
             <Drawer open onClose={() => setOpenParty(null)} width={720} title={openParty.party}
               subtitle={[openParty.party_type, rec.pid, rec.phone, p.name].filter(Boolean).join(' · ')}
-              footer={<><div style={{ flex: 1 }} /><button className="btn btn-primary" onClick={() => setNewEntry(true)}><Plus /> New entry for this party</button></>}>
+              footer={<><ExportMenu className="btn" label=" Statement" build={statement} /><div style={{ flex: 1 }} /><button className="btn btn-primary" onClick={() => setNewEntry(true)}><Plus /> New entry for this party</button></>}>
               <div className="detail-head">
                 <div>
                   <div className="muted" style={{ fontSize: 13 }}>{status} · in this project</div>
