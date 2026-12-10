@@ -423,3 +423,4 @@ a.bal-card:hover { border-color: var(--brand); }
 .mb-added svg { color: var(--brand); }
 .mb-added:hover { color: var(--brand); text-decoration: underline; }
 .mb-view td, .mb-view th { white-space: nowrap; }
+td .mb-added + .mb-added { display: flex; margin-top: 2px; }

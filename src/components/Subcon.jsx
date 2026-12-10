@@ -153,7 +153,11 @@ function WorkOrderView({ wo, data, onBack, onEdit }) {
                   {s.items.map((i, k) => (
                     <tr key={i.id}>
                       <td>{k + 1}</td><td>{i.name}{i.task_id && <div className="muted" style={{ fontSize: 11.5 }}>BOQ: {nameOf(data.tasksById, i.task_id)}</div>}</td>
-                      <td className="nowrap">{i.mb?.length ? <button className="mb-added" onClick={() => setViewMb(i)} title="See or change the measurement">{i.mb.length} Added <ClipboardList size={14} /></button> : <span className="muted">—</span>}</td>
+                      <td className="nowrap">
+                        {i.mb?.length > 0 && <button className="mb-added" onClick={() => setViewMb(i)} title="See or change the order measurement">{i.mb.length} Added <ClipboardList size={14} /></button>}
+                        {i.measurements.length > 0 && <button className="mb-added" onClick={() => setTab('measurements')} title="Work measured on site: open the Measurement book">{i.mb?.length ? <small>{i.measurements.length} measured</small> : <>{i.measurements.length} Added <ClipboardList size={14} /></>}</button>}
+                        {!i.mb?.length && !i.measurements.length && <span className="muted">—</span>}
+                      </td>
                       <td className="right num">{money(i.rate)}</td><td className="right num">{i.qty} {i.unit}</td><td className="right num">{i.measured} {i.unit}</td>
                       <td style={{ minWidth: 120 }}><ProgressBar value={i.qty ? (i.measured / i.qty) * 100 : 0} /></td>
                       <td className="right num">{i.billed}</td><td className="right num">{i.unbilled}</td><td className="right num">{money(i.qty * i.rate)}</td>
