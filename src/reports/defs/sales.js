@@ -34,8 +34,7 @@ export const salesReports = [
     columns: [
       col('date', 'Date', 'date'), col('txn_no', 'Invoice no.'), col('txn_type', 'Type'), col('project', 'Project'), col('party', 'Client'),
       col('description', 'Description', 'text', { hidden: true }), col('subtotal', 'Subtotal', 'money', { total: true }),
-      col('tax', 'GST', 'money', { total: true }), col('deduction', 'Deduction', 'money', { total: true, hidden: true }),
-      col('retention', 'Retention', 'money', { total: true, hidden: true }), col('amount', 'Invoice total', 'money', { total: true }),
+      col('tax', 'GST', 'money', { total: true }), col('deduction', 'Deduction', 'money', { total: true, hidden: true }), col('amount', 'Invoice total', 'money', { total: true }),
       col('received', 'Received', 'money', { total: true }), col('outstanding', 'Outstanding', 'money', { total: true }),
       col('status', 'Status', 'status'), col('created_by', 'Created by', 'text', { hidden: true }),
     ],
@@ -78,23 +77,22 @@ export const salesReports = [
   {
     id: 'sales-deduction-retention',
     group: 'sales',
-    title: 'Sales Deduction / Retention Report',
-    description: 'Money held back by clients on your invoices (retention and deductions).',
+    title: 'Sales Deduction Report',
+    description: 'Deductions made by clients on your invoices.',
     tables: ['transactions', 'projects', 'parties', 'users', 'cost_codes', 'bank_accounts'],
-    build: (d) => salesRows(d).filter((r) => r.retention > 0 || r.deduction > 0),
+    build: (d) => salesRows(d).filter((r) => r.deduction > 0),
     columns: [
       col('date', 'Date', 'date'), col('txn_no', 'Invoice no.'), col('project', 'Project'), col('party', 'Client'),
       col('subtotal', 'Work value', 'money', { total: true }), col('deduction', 'Deduction', 'money', { total: true }),
-      col('retention', 'Retention', 'money', { total: true }), col('amount', 'Net invoice', 'money', { total: true }),
+      col('amount', 'Net invoice', 'money', { total: true }),
     ],
     filters: salesFilters.slice(0, 3),
     defaultSort: { key: 'date', dir: 'desc' },
     cards: (rows) => [
-      { label: 'Retention held', value: sum(rows, 'retention'), format: 'money', tone: 'negative' },
       { label: 'Deductions', value: sum(rows, 'deduction'), format: 'money' },
       { label: 'Invoices affected', value: rows.length, format: 'number' },
     ],
-    charts: (rows) => [{ title: 'Retention by project', kind: 'bars', format: 'money', items: groupSum(rows, 'project', 'retention') }],
+    charts: (rows) => [{ title: 'Deductions by project', kind: 'bars', format: 'money', items: groupSum(rows, 'project', 'deduction') }],
   },
   {
     id: 'project-wise-sales-summary',

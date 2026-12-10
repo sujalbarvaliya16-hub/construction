@@ -351,7 +351,8 @@ export function TransactionDetail({ txn, data, onClose, onPay, onEdit, onOpen })
               <dt><b>Total amount</b></dt><dd><b>{money(txn.subtotal - (txn.discount || 0) + (txn.additional_charges || 0) + (txn.tax || 0))}</b></dd>
               {adj.filter((a) => a.kind === 'deduction').map((a, i) => <FragmentKV key={'d' + i} k={a.name || 'Deduction'} v={'−' + money(a.amount)} />)}
               {adj.filter((a) => a.kind === 'retention').map((a, i) => <FragmentKV key={'r' + i} k={a.name || 'Retention'} v={'−' + money(a.amount)} />)}
-              {!adj.length && <><dt>Post-tax deductions</dt><dd>{money(txn.deduction || 0)}</dd><dt>Post-tax retentions</dt><dd>{money(txn.retention || 0)}</dd></>}
+              {!adj.length && txn.deduction > 0 && <><dt>Post-tax deductions</dt><dd>{money(txn.deduction)}</dd></>}
+              {!adj.length && txn.retention > 0 && <><dt>Retention</dt><dd>−{money(txn.retention)}</dd></>}
               {txn.round_off ? <><dt>Round off</dt><dd>{money(txn.round_off)}</dd></> : null}
               <dt><b>Net amount</b></dt><dd><b>{money(txn.amount)}</b></dd>
             </>

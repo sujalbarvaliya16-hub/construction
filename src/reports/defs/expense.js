@@ -118,22 +118,21 @@ export const expenseReports = [
   {
     id: 'expense-deduction-retention',
     group: 'expense',
-    title: 'All Expense Deduction / Retention Report',
-    description: 'Money you are holding back from vendors and sub-contractors.',
+    title: 'All Expense Deduction Report',
+    description: 'Deductions made on vendor and sub-contractor bills.',
     tables: TXN_TABLES,
-    build: (d) => expenseRows(d).filter((r) => r.deduction > 0 || r.retention > 0),
+    build: (d) => expenseRows(d).filter((r) => r.deduction > 0),
     columns: [
       col('date', 'Date', 'date'), col('txn_no', 'Bill no.'), col('project', 'Project'), col('party', 'Vendor'), col('subtotal', 'Work value', 'money', { total: true }),
-      col('deduction', 'Deduction', 'money', { total: true }), col('retention', 'Retention', 'money', { total: true }), col('amount', 'Net bill', 'money', { total: true }),
+      col('deduction', 'Deduction', 'money', { total: true }), col('amount', 'Net bill', 'money', { total: true }),
     ],
     filters: [expFilters[0], expFilters[1], expFilters[3]],
     defaultSort: { key: 'date', dir: 'desc' },
     cards: (rows) => [
-      { label: 'Retention held', value: sum(rows, 'retention'), format: 'money' },
       { label: 'Deductions', value: sum(rows, 'deduction'), format: 'money' },
       { label: 'Bills', value: rows.length, format: 'number' },
     ],
-    charts: (rows) => [{ title: 'Retention held by vendor', kind: 'bars', format: 'money', items: groupSum(rows, 'party', 'retention') }],
+    charts: (rows) => [{ title: 'Deductions by vendor', kind: 'bars', format: 'money', items: groupSum(rows, 'party', 'deduction') }],
   },
 ];
 

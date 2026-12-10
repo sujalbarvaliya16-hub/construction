@@ -94,7 +94,6 @@ export const LIBRARIES = [
   { kind: 'progress', label: 'Progress Library', noun: 'milestone', fields: ['name', 'value'] },
   { kind: 'rate', label: 'Rate Library', noun: 'item rate', fields: ['name', 'unit', 'rate', 'hsn'] },
   { kind: 'subcon_rate', label: 'Subcontractor Rate Library', noun: 'sub-con rate', fields: ['name', 'unit', 'rate'] },
-  { kind: 'retention', label: 'Retention Library', noun: 'retention', fields: ['name', 'mode', 'value'] },
   { kind: 'workforce', label: 'Workforce Library', noun: 'labour type', fields: ['name', 'rate'] },
 ];
 

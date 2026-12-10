@@ -12,17 +12,17 @@ import { money, todayISO } from '../utils/format.js';
 // Picking one of these units opens the Measurement Book at once (size-based units).
 const MEASURED_UNITS = ['sqft', 'sqm', 'cum', 'cft', 'rmt', 'mtr', 'brass'];
 const blankLine = () => ({ name: '', qty: '', unit: 'nos', rate: '' });
-const ADJ_LABEL = { charge: 'Additional charge', deduction: 'Deduction', retention: 'Retention' };
-const LIB_KIND = { charge: 'additional_charge', deduction: 'deduction', retention: 'retention' };
+const ADJ_LABEL = { charge: 'Additional charge', deduction: 'Deduction' };
+const LIB_KIND = { charge: 'additional_charge', deduction: 'deduction' };
 const num = (x) => Number(x) || 0;
 
-// Turn an old bill (with only deduction / retention numbers) into adjustment lines for editing.
+// Turn a bill's charges and deductions into adjustment lines for editing.
+// Retention is no longer used: an old bill opened for editing drops it, so saving brings the full amount back.
 function adjustmentsOf(t) {
-  if (t.adjustments?.length) return t.adjustments.map((a) => ({ ...a, mode: a.mode || 'Fixed', value: a.value ?? a.amount }));
+  if (t.adjustments?.length) return t.adjustments.filter((a) => a.kind !== 'retention').map((a) => ({ ...a, mode: a.mode || 'Fixed', value: a.value ?? a.amount }));
   const out = [];
   if (t.additional_charges) out.push({ kind: 'charge', name: 'Additional charges', mode: 'Fixed', value: t.additional_charges });
   if (t.deduction) out.push({ kind: 'deduction', name: 'Deduction', mode: 'Fixed', value: t.deduction });
-  if (t.retention) out.push({ kind: 'retention', name: 'Retention', mode: 'Fixed', value: t.retention });
   return out;
 }
 
@@ -106,7 +106,7 @@ export default function TransactionForm({ open, onClose, data, projectId, defaul
     const prog = woProgress(wo, data, editTxn?.id);
     setV((s) => ({ ...s, work_order_id: wo.id, party_id: wo.vendor_id, project_id: wo.project_id, gst: wo.gst || 0 }));
     setLines(wo.items.map((it) => ({ name: it.name, unit: it.unit, rate: it.rate, qty: Math.max(0, Math.round(prog[it.id].unbilled * 100) / 100), wo_item_id: it.id, task_id: it.task_id })));
-    setAdj(wo.retention_pct ? [{ kind: 'retention', name: `Retention ${wo.retention_pct}%`, mode: 'Percent', value: wo.retention_pct }] : []);
+    setAdj([]);
   }
 
   // Item name suggestions: rate library, BOQ tasks or materials, depending on the type.
@@ -474,7 +474,7 @@ export default function TransactionForm({ open, onClose, data, projectId, defaul
                 </div>
               )}
               <div className="link-btns" style={{ gridColumn: '1 / -1' }}>
-                {['charge', 'deduction', 'retention'].map((k) => (
+                {['charge', 'deduction'].map((k) => (
                   <button key={k} className="link-btn" onClick={() => setAdj([...adj, { kind: k, name: '', mode: k === 'charge' ? 'Fixed' : 'Percent', value: '' }])}>+ {ADJ_LABEL[k]}</button>
                 ))}
               </div>
@@ -486,7 +486,6 @@ export default function TransactionForm({ open, onClose, data, projectId, defaul
                 <div><span>GST {v.gst || 0}%</span><span>{money(totals.tax)}</span></div>
                 <div><span><b>Total amount</b></span><span><b>{money(totals.total)}</b></span></div>
                 {totals.deduction > 0 && <div><span>Post-tax deductions</span><span>−{money(totals.deduction)}</span></div>}
-                {totals.retention > 0 && <div><span>Post-tax retentions</span><span>−{money(totals.retention)}</span></div>}
                 {totals.round_off !== 0 && <div><span>Round off</span><span>{money(totals.round_off)}</span></div>}
                 <div className="grand"><span>Net amount</span><span>{money(totals.net)}</span></div>
               </div>

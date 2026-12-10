@@ -157,7 +157,6 @@ function WorkOrderView({ wo, data, onBack, onEdit }) {
             <div className="totals-box" style={{ margin: 0 }}>
               <div><span>Item sub total</span><span>{money(itemSub)}</span></div>
               <div><span>GST {wo.gst || 0}%</span><span>{money(gst)}</span></div>
-              {wo.retention_pct > 0 && <div><span>Retention on bills</span><span>{wo.retention_pct}%</span></div>}
               <div className="grand"><span>Total amount</span><span>{money(itemSub + gst)}</span></div>
             </div>
           </div>
@@ -182,7 +181,7 @@ function WorkOrderView({ wo, data, onBack, onEdit }) {
           empty={<Empty title="No bills yet" text="Measure the work done, then make a bill from the un-billed quantity." />}
           columns={[
             { key: 'date', label: 'Bill date', type: 'date' }, { key: 'txn_no', label: 'No.' }, { key: 'document_no', label: 'Vendor bill no.' },
-            { key: 'subtotal', label: 'Sub total', type: 'money' }, { key: 'deduction', label: 'Deduction', type: 'money' }, { key: 'retention', label: 'Retention', type: 'money' },
+            { key: 'subtotal', label: 'Sub total', type: 'money' }, { key: 'deduction', label: 'Deduction', type: 'money' },
             { key: 'amount', label: 'Net amount', type: 'money' }, { key: 'settled_amount', label: 'Paid', type: 'money' }, { key: 'status', label: 'Status', type: 'status' },
           ]} />
       )}
@@ -205,7 +204,7 @@ function WorkOrderView({ wo, data, onBack, onEdit }) {
       <FormDrawer open={request} title="Payment request" subtitle={`${vendor.name} · ${wo.wo_no}`} initial={{ date: todayISO(), amount: Math.round(s.due) || '', purpose: 'Running bill' }}
         fields={[
           { key: 'amount', label: 'Amount', type: 'money', required: true, half: true }, { key: 'date', label: 'Date', type: 'date', required: true, half: true },
-          { key: 'purpose', label: 'Purpose', type: 'select', options: ['Running bill', 'Labour advance', 'Final bill', 'Retention release'] },
+          { key: 'purpose', label: 'Purpose', type: 'select', options: ['Running bill', 'Labour advance', 'Final bill'] },
         ]}
         submitLabel="Send for approval"
         onClose={() => setRequest(false)}
@@ -223,7 +222,7 @@ function WorkOrderForm({ open, wo, data, projectId, onClose, onSaved }) {
     if (!open) return;
     setErrors({});
     if (wo) { setV({ ...wo }); setItems(wo.items.map((i) => ({ ...i }))); setMs((wo.milestones || []).map((m) => ({ ...m }))); return; }
-    setV({ date: todayISO(), status: 'Pending', gst: 0, retention_pct: 0, vendor_id: '', title: '', note: '' });
+    setV({ date: todayISO(), status: 'Pending', gst: 0, vendor_id: '', title: '', note: '' });
     setItems([{ id: uid(), name: '', unit: 'sqft', qty: '', rate: '', task_id: '' }]);
     setMs([]);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -247,7 +246,7 @@ function WorkOrderForm({ open, wo, data, projectId, onClose, onSaved }) {
     setErrors(errs);
     if (Object.keys(errs).length) return;
     const row = {
-      vendor_id: v.vendor_id, title: v.title, date: v.date, status: v.status, gst: Number(v.gst) || 0, retention_pct: Number(v.retention_pct) || 0, note: v.note || null,
+      vendor_id: v.vendor_id, title: v.title, date: v.date, status: v.status, gst: Number(v.gst) || 0, retention_pct: 0, note: v.note || null,
       items: good.map((i) => ({ id: i.id || uid(), name: i.name, unit: i.unit, qty: Number(i.qty), rate: Number(i.rate) || 0, task_id: i.task_id || null })),
       milestones: ms.filter((m) => m.name).map((m) => ({ ...m, id: m.id || uid(), percent: Number(m.percent) || 0 })),
     };
@@ -267,7 +266,6 @@ function WorkOrderForm({ open, wo, data, projectId, onClose, onSaved }) {
         <Field field={{ key: 'date', label: 'Work order date', type: 'date', required: true, half: true }} value={v.date} onChange={(x) => setV({ ...v, date: x })} />
         <Field field={{ key: 'status', label: 'Approval', type: 'select', options: ['Pending', 'Approved'], half: true }} value={v.status} onChange={(x) => setV({ ...v, status: x })} />
         <Field field={{ key: 'gst', label: 'Tax (GST %)', type: 'select', options: ['0', '5', '12', '18'], half: true }} value={String(v.gst ?? 0)} onChange={(x) => setV({ ...v, gst: Number(x) })} />
-        <Field field={{ key: 'retention_pct', label: 'Retention % on each bill', type: 'number', half: true, help: 'Leave 0 for no retention. When set, this % is held back from every bill of this work order.' }} value={v.retention_pct} onChange={(x) => setV({ ...v, retention_pct: x })} />
         <div className="form-section">Items</div>
         <div className="lines">
           <div className="line line-head" style={grid}><span>Item</span><span>Linked BOQ task</span><span>Unit</span><span>Qty</span><span>Rate ₹</span><span /></div>
