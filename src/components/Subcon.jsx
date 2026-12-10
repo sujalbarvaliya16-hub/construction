@@ -223,7 +223,7 @@ function WorkOrderForm({ open, wo, data, projectId, onClose, onSaved }) {
     if (!open) return;
     setErrors({});
     if (wo) { setV({ ...wo }); setItems(wo.items.map((i) => ({ ...i }))); setMs((wo.milestones || []).map((m) => ({ ...m }))); return; }
-    setV({ date: todayISO(), status: 'Pending', gst: 0, retention_pct: 5, vendor_id: '', title: '', note: '' });
+    setV({ date: todayISO(), status: 'Pending', gst: 0, retention_pct: 0, vendor_id: '', title: '', note: '' });
     setItems([{ id: uid(), name: '', unit: 'sqft', qty: '', rate: '', task_id: '' }]);
     setMs([]);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -267,7 +267,7 @@ function WorkOrderForm({ open, wo, data, projectId, onClose, onSaved }) {
         <Field field={{ key: 'date', label: 'Work order date', type: 'date', required: true, half: true }} value={v.date} onChange={(x) => setV({ ...v, date: x })} />
         <Field field={{ key: 'status', label: 'Approval', type: 'select', options: ['Pending', 'Approved'], half: true }} value={v.status} onChange={(x) => setV({ ...v, status: x })} />
         <Field field={{ key: 'gst', label: 'Tax (GST %)', type: 'select', options: ['0', '5', '12', '18'], half: true }} value={String(v.gst ?? 0)} onChange={(x) => setV({ ...v, gst: Number(x) })} />
-        <Field field={{ key: 'retention_pct', label: 'Retention % on each bill', type: 'number', half: true }} value={v.retention_pct} onChange={(x) => setV({ ...v, retention_pct: x })} />
+        <Field field={{ key: 'retention_pct', label: 'Retention % on each bill', type: 'number', half: true, help: 'Leave 0 for no retention. When set, this % is held back from every bill of this work order.' }} value={v.retention_pct} onChange={(x) => setV({ ...v, retention_pct: x })} />
         <div className="form-section">Items</div>
         <div className="lines">
           <div className="line line-head" style={grid}><span>Item</span><span>Linked BOQ task</span><span>Unit</span><span>Qty</span><span>Rate ₹</span><span /></div>
