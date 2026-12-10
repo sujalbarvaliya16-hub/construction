@@ -354,3 +354,22 @@ a.bal-card:hover { border-color: var(--brand); }
   .stmt td.num { white-space: nowrap; font-size: 12.5px; }
   .stmt { table-layout: auto; width: 100%; }
 }
+
+/* ---- Select project (first step of a new transaction) ---- */
+.proj-pick { display: grid; gap: 10px; }
+.proj-search { position: relative; }
+.proj-search svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--text-3); }
+.proj-search .input { padding-left: 34px; width: 100%; }
+.proj-list { display: grid; border: 1px solid var(--border); border-radius: var(--radius-sm); max-height: min(52vh, 420px); overflow-y: auto; }
+.proj-opt { display: flex; align-items: center; gap: 12px; padding: 11px 14px; background: none; border: 0; border-bottom: 1px solid var(--border); text-align: left; font: inherit; color: var(--text); cursor: pointer; width: 100%; }
+.proj-opt:last-child { border-bottom: 0; }
+.proj-opt:hover { background: var(--surface-hover); }
+.proj-av { width: 34px; height: 34px; flex: none; border-radius: 8px; display: grid; place-items: center; background: var(--brand); color: #fff; font-size: 12px; font-weight: 700; }
+.proj-av.company { background: var(--brand-soft); color: var(--brand-ink); }
+.proj-av svg { width: 17px; height: 17px; }
+.proj-nm { min-width: 0; font-size: 14.5px; overflow-wrap: anywhere; }
+.proj-nm small { color: var(--text-3); font-size: 12.5px; }
+.proj-skip { border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); }
+.proj-skip .proj-nm small { display: block; margin-top: 2px; }
+.skip-btn { color: var(--brand-ink); font-weight: 600; }
+.adv-hint { background: var(--brand-soft); color: var(--brand-ink); border-radius: var(--radius-sm); padding: 8px 10px; }

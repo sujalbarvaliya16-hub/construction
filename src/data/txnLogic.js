@@ -124,14 +124,14 @@ export async function settleFromAdvance(bill, advance, data, amount = null) {
   const use = r2(Math.min(amount ?? advance.amount, advance.amount, due));
   if (use <= 0) return null;
   if (use >= advance.amount - 0.005) {
-    const linked = await updateRow('transactions', advance.id, { bill_id: bill.id, description: [advance.description, `Adjusted against ${bill.txn_no}`].filter(Boolean).join(' · ') });
+    const linked = await updateRow('transactions', advance.id, { bill_id: bill.id, project_id: advance.project_id || bill.project_id || null, description: [advance.description, `Adjusted against ${bill.txn_no}`].filter(Boolean).join(' · ') });
     await effects(linked, 1);
     return linked;
   }
   await updateRow('transactions', advance.id, { amount: r2(advance.amount - use), subtotal: r2(advance.amount - use) });
   const { id, txn_no, ...rest } = advance;
   const part = await createRow('transactions', {
-    ...rest, txn_no: nextNumber(data.transactions, 'txn_no', txnType(advance.type).prefix), amount: use, subtotal: use, bill_id: bill.id, split_from: advance.id,
+    ...rest, project_id: advance.project_id || bill.project_id || null, txn_no: nextNumber(data.transactions, 'txn_no', txnType(advance.type).prefix), amount: use, subtotal: use, bill_id: bill.id, split_from: advance.id,
     description: `Adjusted from advance ${txn_no} against ${bill.txn_no}`, created_at: new Date().toISOString(),
   });
   await effects(part, 1);
@@ -161,4 +161,28 @@ export async function autoSettle(partyId, data) {
     }
   }
   return count;
+}
+
+// Money already given to (or received from) this party "on account", for any project or for the
+// company, that a new bill can use.
+export function advanceFor(bill, transactions) {
+  if (!bill?.party_id || !['Sales', 'Expense'].includes(bill.category)) return 0;
+  return r2(openAdvances(bill.party_id, advanceTypeFor(bill), transactions).reduce((a, t) => a + t.amount, 0));
+}
+
+// A new bill is settled from the party's advances straight away, oldest advance first.
+// The company balance does not change again: the money already went out (or came in) with the advance.
+export async function settleNewBill(billId) {
+  let used = 0;
+  for (;;) {
+    const txns = await db.list('transactions');
+    const bill = txns.find((t) => t.id === billId);
+    if (!bill || !bill.party_id || bill.amount - (bill.settled_amount || 0) <= 0.005) break;
+    const adv = openAdvances(bill.party_id, advanceTypeFor(bill), txns)[0];
+    if (!adv) break;
+    const part = await settleFromAdvance(bill, adv, { transactions: txns });
+    if (!part) break;
+    used = r2(used + part.amount);
+  }
+  return used;
 }

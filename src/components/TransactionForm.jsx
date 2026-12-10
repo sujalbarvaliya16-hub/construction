@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, Trash2, ListChecks, UserPlus, ArrowLeft } from 'lucide-react';
+import { Plus, Trash2, ListChecks, UserPlus, ArrowLeft, Search, Building2 } from 'lucide-react';
 import { Drawer, Field, validate } from './ui.jsx';
 import MeasurementBook from './MeasurementBook.jsx';
 import { TXN_TYPES, TXN_GROUPS, txnType, PAY_METHODS, UNITS, PARTY_TYPES, isOpenBill, billStatus, mbTotal } from '../data/domain.js';
 import { createRow } from '../data/db.js';
 import { nextNumber } from '../data/hooks.js';
-import { saveTransaction, payNow, billTotals, adjAmount } from '../data/txnLogic.js';
+import { saveTransaction, payNow, billTotals, adjAmount, advanceFor, settleNewBill } from '../data/txnLogic.js';
 import { woProgress } from '../data/workOrders.js';
 import { money, todayISO } from '../utils/format.js';
 
@@ -29,6 +29,8 @@ function adjustmentsOf(t) {
 // One form for every transaction in the "+ Transaction" menu.
 export default function TransactionForm({ open, onClose, data, projectId, defaultType, defaultPartyId, againstBill, editTxn, workOrderId }) {
   const [picking, setPicking] = useState(false);
+  const [choosingProject, setChoosingProject] = useState(false); // first step when no project is known yet
+  const [projQ, setProjQ] = useState('');
   const [v, setV] = useState({});
   const [lines, setLines] = useState([blankLine()]);
   const [adj, setAdj] = useState([]);
@@ -47,12 +49,15 @@ export default function TransactionForm({ open, onClose, data, projectId, defaul
       setV({ ...t, gst: t.gst_pct ?? (taxable ? Math.round((t.tax / taxable) * 100) : 0), round: !!t.round_off, paid_now: false, amount: t.items?.length ? t.amount : t.subtotal ?? t.amount });
       setLines(t.items?.length ? t.items.map((i) => ({ ...i })) : [blankLine()]);
       setAdj(adjustmentsOf(t));
-      setPicking(false);
+      setPicking(false); setChoosingProject(false);
       return;
     }
     const wo = workOrderId && data.work_orders?.find((w) => w.id === workOrderId);
     const t = againstBill ? (againstBill.category === 'Sales' ? 'Payment In' : 'Payment Out') : wo ? 'Sub Con Bill' : defaultType || 'Payment In';
     setPicking(!againstBill && !defaultType && !wo);
+    // Opened from the dashboard or Finance (no project yet): pick the project first, or Skip for a company entry.
+    setChoosingProject(!againstBill && !wo && !projectId);
+    setProjQ('');
     setV({
       type: t, date: todayISO(), project_id: againstBill?.project_id || wo?.project_id || projectId || '', party_id: againstBill?.party_id || wo?.vendor_id || defaultPartyId || '',
       bill_id: againstBill?.id || '', amount: againstBill ? Math.round((againstBill.amount - (againstBill.settled_amount || 0)) * 100) / 100 : '',
@@ -65,6 +70,12 @@ export default function TransactionForm({ open, onClose, data, projectId, defaul
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const def = txnType(v.type) || TXN_TYPES[0];
+  // Payments and notes can be made by the company without a project; bills and expenses belong to a project.
+  const projectOptional = ['payment', 'p2p', 'simple', 'journal', 'mine'].includes(def.kind);
+  function chooseProject(id) {
+    setV((s) => ({ ...s, project_id: id }));
+    setChoosingProject(false);
+  }
   const set = (k, val) => setV((s) => ({ ...s, [k]: val }));
   function chooseType(type) {
     const d = txnType(type);
@@ -169,7 +180,7 @@ export default function TransactionForm({ open, onClose, data, projectId, defaul
 
   async function save() {
     const req = [{ key: 'date', label: 'Date', required: true }];
-    if (def.kind !== 'mine') req.push({ key: 'project_id', label: 'Project', required: true });
+    if (!projectOptional) req.push({ key: 'project_id', label: 'Project', required: true });
     if (['payment', 'simple', 'bill', 'expense', 'p2p', 'journal'].includes(def.kind)) req.push({ key: 'party_id', label: 'Party', required: true });
     if (['p2p', 'journal'].includes(def.kind)) req.push({ key: 'to_party_id', label: 'Party', required: true });
     if (def.kind === 'transfer') req.push({ key: 'to_project_id', label: 'To project', required: true });
@@ -224,13 +235,17 @@ export default function TransactionForm({ open, onClose, data, projectId, defaul
     try {
       const saved = await saveTransaction(row, data, editTxn);
       if (!editTxn && canPayNow && v.paid_now) await payNow(saved, data, v);
+      // Money already paid to / received from this party on account settles the new bill.
+      if (!editTxn && ['Sales', 'Expense'].includes(def.category) && saved.party_id) await settleNewBill(saved.id);
       onClose();
     } finally {
       setSaving(false);
     }
   }
 
-  const title = editTxn ? `Edit ${editTxn.type} · ${editTxn.txn_no}` : againstBill ? `Record payment for ${againstBill.txn_no}` : picking ? 'New transaction' : `New ${v.type}`;
+  const title = editTxn ? `Edit ${editTxn.type} · ${editTxn.txn_no}` : againstBill ? `Record payment for ${againstBill.txn_no}` : choosingProject ? 'Select project' : picking ? 'New transaction' : `New ${v.type}`;
+  const advance = !editTxn && ['Sales', 'Expense'].includes(def.category) && v.party_id ? advanceFor({ party_id: v.party_id, category: def.category }, data.transactions) : 0;
+  const projList = data.projects.filter((p) => !projQ.trim() || `${p.name} ${p.location || ''}`.toLowerCase().includes(projQ.trim().toLowerCase()));
   const mbLine = mb !== null ? lines[mb] : null;
 
   return (
@@ -239,8 +254,10 @@ export default function TransactionForm({ open, onClose, data, projectId, defaul
       onClose={onClose}
       width={def.kind === 'bill' && !picking ? 760 : 620}
       title={title}
-      subtitle={againstBill ? `Balance due ${money(againstBill.amount - (againstBill.settled_amount || 0))}` : picking ? 'What happened?' : def.group}
-      footer={!picking && (
+      subtitle={againstBill ? `Balance due ${money(againstBill.amount - (againstBill.settled_amount || 0))}` : choosingProject ? 'Which project is this for?' : picking ? 'What happened?' : def.group}
+      footer={choosingProject ? (
+        <><div style={{ flex: 1 }} /><button className="btn skip-btn" onClick={() => chooseProject('')}>Skip · company entry</button></>
+      ) : !picking && (
         <>
           {(def.kind === 'bill') && <span className="count">Net {money(totals.net)}</span>}
           {def.kind === 'expense' && <span className="count">Total {money(expenseTotals.net)}</span>}
@@ -250,7 +267,24 @@ export default function TransactionForm({ open, onClose, data, projectId, defaul
         </>
       )}
     >
-      {picking ? (
+      {choosingProject ? (
+        <div className="proj-pick">
+          <div className="proj-search"><Search /><input className="input" placeholder="Search project…" value={projQ} onChange={(e) => setProjQ(e.target.value)} autoFocus aria-label="Search project" /></div>
+          <div className="proj-list">
+            {projList.map((p) => (
+              <button key={p.id} className="proj-opt" onClick={() => chooseProject(p.id)}>
+                <span className="proj-av">{p.name.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}</span>
+                <span className="proj-nm">{p.name}{p.location && <small> ({p.location})</small>}</span>
+              </button>
+            ))}
+            {projList.length === 0 && <div className="muted" style={{ padding: 14 }}>No project matches “{projQ}”.</div>}
+          </div>
+          <button className="proj-opt proj-skip" onClick={() => chooseProject('')}>
+            <span className="proj-av company"><Building2 /></span>
+            <span className="proj-nm">Skip — company entry<small>Payment from the company, not for one project. It settles in this party’s bill later.</small></span>
+          </button>
+        </div>
+      ) : picking ? (
         <div className="txn-menu">
           {TXN_GROUPS.map((g) => (
             <div key={g}>
@@ -271,7 +305,7 @@ export default function TransactionForm({ open, onClose, data, projectId, defaul
             </div>
           )}
           <Field field={{ key: 'date', label: 'Date', type: 'date', required: true, half: true }} value={v.date} error={errors.date} onChange={(x) => set('date', x)} />
-          <Field field={{ key: 'project_id', label: def.kind === 'transfer' ? 'From project' : 'Project', type: 'select', options: projectOptions, required: def.kind !== 'mine', half: true, placeholder: def.kind === 'mine' ? 'No project' : 'Select…' }}
+          <Field field={{ key: 'project_id', label: def.kind === 'transfer' ? 'From project' : 'Project', type: 'select', options: projectOptions, required: !projectOptional, half: true, placeholder: projectOptional ? 'No project (company)' : 'Select…' }}
             value={v.project_id} error={errors.project_id} onChange={(x) => set('project_id', x)} />
 
           {/* ---- payments, notes ---- */}
@@ -313,6 +347,7 @@ export default function TransactionForm({ open, onClose, data, projectId, defaul
           {def.kind === 'expense' && (
             <>
               {partyField('party_id', 'Party name', def.party)}
+              {advance > 0 && <div className="hint adv-hint" style={{ gridColumn: '1 / -1' }}>{money(advance)} already {def.category === 'Sales' ? 'received from' : 'paid to'} this party on account. It will be adjusted in this bill when you save.</div>}
               <Field field={{ key: 'amount', label: 'Sub total', type: 'money', required: true, half: true }} value={v.amount} error={errors.amount} onChange={(x) => set('amount', x)} />
               <Field field={{ key: 'gst', label: 'GST %', type: 'select', options: ['0', '5', '12', '18', '28'], half: true }} value={String(v.gst ?? 0)} onChange={(x) => set('gst', Number(x))} />
               <Field field={{ key: 'task_id', label: 'Tag task (optional)', type: 'select', half: true, options: data.tasks.filter((t) => t.project_id === v.project_id).map((t) => ({ value: t.id, label: t.name })) }} value={v.task_id} onChange={(x) => set('task_id', x)} />
@@ -349,6 +384,7 @@ export default function TransactionForm({ open, onClose, data, projectId, defaul
           {def.kind === 'bill' && (
             <>
               {partyField('party_id', def.category === 'Sales' ? 'Client' : 'Vendor', def.party)}
+              {advance > 0 && <div className="hint adv-hint" style={{ gridColumn: '1 / -1' }}>{money(advance)} already {def.category === 'Sales' ? 'received from' : 'paid to'} this party on account. It will be adjusted in this bill when you save.</div>}
               {v.type === 'Sub Con Bill' && (
                 <Field
                   field={{ key: 'work_order_id', label: 'Work order', type: 'select', placeholder: workOrders.length ? 'Without work order' : 'No approved work order for this vendor',
