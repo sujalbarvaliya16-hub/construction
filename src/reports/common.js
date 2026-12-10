@@ -1,3 +1,4 @@
+import { materialMoves } from '../data/domain.js';
 // Shared lookups and row builders used by several reports.
 
 export const nameOf = (map, id, field = 'name') => (id && map[id] ? map[id][field] : null);
@@ -79,30 +80,5 @@ export function partyBalances(lines) {
 
 // Material movements: receipts in, usage out.
 export function materialEvents(d) {
-  const ev = [];
-  d.material_receipts.forEach((g) =>
-    g.items.forEach((i) => {
-      const m = d.materialsById[i.material_id];
-      ev.push({
-        date: g.date, project: nameOf(d.projectsById, g.project_id), material: m?.name, unit: m?.unit, category: m?.category,
-        movement: 'Received', ref: g.grn_no, received: i.qty, used: 0, rate: i.rate, party: nameOf(d.partiesById, g.vendor_id),
-      });
-    })
-  );
-  // Average received rate per material, to value usage.
-  const rate = {};
-  ev.forEach((e) => {
-    rate[e.material] = rate[e.material] || { q: 0, v: 0 };
-    rate[e.material].q += e.received;
-    rate[e.material].v += e.received * e.rate;
-  });
-  d.material_usage.forEach((u) => {
-    const m = d.materialsById[u.material_id];
-    const r = rate[m?.name];
-    ev.push({
-      date: u.date, project: nameOf(d.projectsById, u.project_id), material: m?.name, unit: m?.unit, category: m?.category,
-      movement: 'Used', ref: nameOf(d.tasksById, u.task_id), received: 0, used: u.qty, rate: r && r.q ? r.v / r.q : 0, party: null,
-    });
-  });
-  return ev;
+  return materialMoves(d).map((m) => ({ ...m, received: m.qty_in, used: m.qty_out, party: m.source }));
 }

@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom';
 import { Plus, Pencil } from 'lucide-react';
 import { useData, useTabParam, nextNumber } from '../data/hooks.js';
 import { createRow, updateRow, deleteRow } from '../data/db.js';
-import { moneySummary, projectProgress, stockByMaterial, TASK_STATUSES, UNITS, partyStatus } from '../data/domain.js';
+import { moneySummary, projectProgress, stockByMaterial, materialMoves, TASK_STATUSES, UNITS, partyStatus } from '../data/domain.js';
 import { PageHeader, Tabs, Section, FormDrawer, ListTable, Loading, ProgressBar, Empty, Drawer } from '../components/ui.jsx';
 import { KpiCards, StatusBadge } from '../components/Cells.jsx';
 import Transactions, { ProjectMoneyCards } from '../components/Transactions.jsx';
@@ -46,6 +46,7 @@ export default function ProjectDetail() {
       progress: projectProgress(data.tasks, id),
       dpr: data.progress_entries.filter((e) => e.project_id === id).map((e) => ({ ...e, task: nameOf(data.tasksById, e.task_id), unit: nameOf(data.tasksById, e.task_id, 'unit') })),
       stock: stockByMaterial(data, id).filter((s) => s.received || s.used),
+      moves: materialMoves(data, id),
       requests: data.material_requests.filter((r) => r.project_id === id).flatMap((r) => r.items.map((i, k) => ({ id: r.id + k, req: r, mr_no: r.mr_no, date: r.date, status: r.status, material: nameOf(data.materialsById, i.material_id), qty: i.qty, unit: nameOf(data.materialsById, i.material_id, 'unit') }))),
       lines: ledgerRows({ ...data, transactions: txns }),
       parties: (() => {
@@ -196,28 +197,63 @@ export default function ProjectDetail() {
         />
       )}
 
-      {tab === 'material' && (
-        <div className="grid-2">
-          <Section title="Stock on this site" actions={<button className="btn btn-sm" onClick={() => setForm({ kind: 'usage' })}><Plus /> Record usage</button>} flush>
-            <ListTable compact rows={v.stock} defaultSort={{ key: 'value', dir: 'desc' }} columns={[
-              { key: 'material', label: 'Material', wrap: true },
-              { key: 'received', label: 'In', type: 'number' },
-              { key: 'used', label: 'Used', type: 'number' },
-              { key: 'stock', label: 'Left', type: 'number', render: (r) => `${Math.round(r.stock * 100) / 100} ${r.unit}` },
-              { key: 'level', label: 'Level', type: 'status' },
-            ]} />
-          </Section>
-          <Section title="Material requests" actions={<button className="btn btn-sm btn-primary" onClick={() => setForm({ kind: 'request' })}><Plus /> Request</button>} flush>
-            <ListTable compact rows={v.requests} defaultSort={{ key: 'date', dir: 'desc' }} columns={[
-              { key: 'date', label: 'Date', type: 'date' },
-              { key: 'mr_no', label: 'No.' },
-              { key: 'material', label: 'Material', wrap: true },
-              { key: 'qty', label: 'Qty', type: 'number', render: (r) => `${r.qty} ${r.unit}` },
-              { key: 'status', label: 'Status', type: 'status' },
-            ]} />
-          </Section>
-        </div>
-      )}
+      {tab === 'material' && (() => {
+        const round = (n) => (Math.round(n * 100) / 100).toLocaleString('en-IN');
+        const co = { company: data.company[0]?.name, logo: data.company[0]?.logo };
+        // Per material: how much came, from which vendor, how much went out, what is left.
+        const reportPdf = () => ({
+          ...co, title: `Material report - ${p.name}`, rowCount: v.stock.length,
+          rows: v.stock.map((r) => ({ ...r, received: `${round(r.received)} ${r.unit}`, used: `${round(r.used)} ${r.unit}`, left: `${round(r.stock)} ${r.unit}` })),
+          columns: [{ key: 'material', label: 'Material', type: 'text' }, { key: 'sources', label: 'From (vendor)', type: 'text' }, { key: 'received', label: 'Came', type: 'text' },
+            { key: 'used', label: 'Used / out', type: 'text' }, { key: 'left', label: 'On site', type: 'text' }, { key: 'rate', label: 'Avg rate', type: 'money' }, { key: 'in_value', label: 'Value', type: 'money' }],
+          totals: { in_value: v.stock.reduce((a, r) => a + r.in_value, 0) },
+        });
+        const movesPdf = () => ({
+          ...co, title: `Material entries - ${p.name}`, rowCount: v.moves.length,
+          rows: [...v.moves].sort((a, b) => (a.date < b.date ? 1 : -1)).map((m) => ({ ...m, qty: `${m.qty_in ? '+' : '−'}${round(m.qty_in || m.qty_out)} ${m.unit}` })),
+          columns: [{ key: 'date', label: 'Date', type: 'date' }, { key: 'material', label: 'Material', type: 'text' }, { key: 'movement', label: 'Entry', type: 'text' },
+            { key: 'source', label: 'From / to', type: 'text' }, { key: 'ref', label: 'Bill / GRN no.', type: 'text' }, { key: 'qty', label: 'Qty', type: 'text' }, { key: 'rate', label: 'Rate', type: 'money' }, { key: 'value', label: 'Value', type: 'money' }],
+          totals: { value: v.moves.reduce((a, m) => a + (m.qty_in ? m.value : 0), 0) },
+        });
+        return (
+          <>
+            <Section title="Material report" subtitle="How much of each material came to this site, from whom, how much was used and what is left"
+              actions={<><ExportMenu build={reportPdf} className="btn btn-sm" label=" Report" /><button className="btn btn-sm" onClick={() => setForm({ kind: 'usage' })}><Plus /> Record usage</button></>} flush>
+              <ListTable compact rows={v.stock} defaultSort={{ key: 'in_value', dir: 'desc' }}
+                empty={<Empty title="No material yet" text="Material comes in from Material Purchase bills and deliveries (GRN). Record what is used with Record usage." />}
+                columns={[
+                  { key: 'material', label: 'Material', wrap: true },
+                  { key: 'sources', label: 'From (vendor)', wrap: true, render: (r) => r.sources || '—' },
+                  { key: 'received', label: 'Came', type: 'number', render: (r) => `${round(r.received)} ${r.unit}` },
+                  { key: 'used', label: 'Used / out', type: 'number', render: (r) => `${round(r.used)} ${r.unit}` },
+                  { key: 'stock', label: 'On site', type: 'number', render: (r) => <span className={r.stock < 0 ? 'neg-val' : ''}>{round(r.stock)} {r.unit}</span> },
+                  { key: 'in_value', label: 'Value', type: 'money' },
+                  { key: 'level', label: 'Level', type: 'status' },
+                ]} />
+            </Section>
+            <div className="grid-2" style={{ marginTop: 16 }}>
+              <Section title="Material entries" subtitle="Every bill, delivery, return and usage" actions={<ExportMenu build={movesPdf} className="btn btn-sm" label=" Entries" />} flush>
+                <ListTable compact rows={v.moves} defaultSort={{ key: 'date', dir: 'desc' }}
+                  columns={[
+                    { key: 'date', label: 'Date', type: 'date' },
+                    { key: 'material', label: 'Material', wrap: true, render: (r) => <>{r.material}<div className="muted" style={{ fontSize: 12 }}>{r.movement} · {r.source}{r.ref ? ' · ' + r.ref : ''}</div></> },
+                    { key: 'qty_in', label: 'Qty', type: 'number', render: (r) => <span className={r.qty_out ? 'neg-val' : ''}>{r.qty_in ? '+' : '−'}{round(r.qty_in || r.qty_out)} {r.unit}</span> },
+                    { key: 'value', label: 'Value', type: 'money' },
+                  ]} />
+              </Section>
+              <Section title="Material requests" actions={<button className="btn btn-sm btn-primary" onClick={() => setForm({ kind: 'request' })}><Plus /> Request</button>} flush>
+                <ListTable compact rows={v.requests} defaultSort={{ key: 'date', dir: 'desc' }} columns={[
+                  { key: 'date', label: 'Date', type: 'date' },
+                  { key: 'mr_no', label: 'No.' },
+                  { key: 'material', label: 'Material', wrap: true },
+                  { key: 'qty', label: 'Qty', type: 'number', render: (r) => `${r.qty} ${r.unit}` },
+                  { key: 'status', label: 'Status', type: 'status' },
+                ]} />
+              </Section>
+            </div>
+          </>
+        );
+      })()}
 
       {tab === 'attendance' && <AttendanceSheet data={data} projectId={id} />}
 

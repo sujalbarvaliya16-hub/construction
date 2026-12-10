@@ -68,19 +68,81 @@ export function projectProgress(tasks, projectId) {
 }
 
 // Stock per material, optionally for one project.
+// Every movement of material in or out of a site, from all the places it is recorded:
+//   GRN deliveries (and transfers in), Material Purchase bills, Material Return, Material Sales,
+//   site usage (and transfers out). A bill made from a GRN is not counted again.
+// Each move: { date, project_id, project, material_id, material, unit, category, movement, source, ref, qty_in, qty_out, rate, value }
+const pName = (d, id) => (id && d.projectsById?.[id]?.name) || null;
+const partyName = (d, id) => (id && d.partiesById?.[id]?.name) || null;
+export function materialMoves(d, projectId = null) {
+  const out = [];
+  const txns = d.transactions || [];
+  const txnByNo = Object.fromEntries(txns.map((t) => [t.txn_no, t]));
+  const grnNos = new Set((d.material_receipts || []).map((g) => g.grn_no));
+  const mat = (id, name, unit) => {
+    const m = id && d.materialsById?.[id];
+    return { material_id: id || null, material: m?.name || name || '—', unit: m?.unit || unit || '', category: m?.category || '' };
+  };
+  const push = (row) => { if (!projectId || row.project_id === projectId) out.push({ ...row, project: pName(d, row.project_id), value: (row.qty_in || row.qty_out) * (row.rate || 0) }); };
+
+  (d.material_receipts || []).forEach((g) => {
+    const tr = /^Transfer (\S+)/.exec(g.note || '');
+    const from = tr && txnByNo[tr[1]];
+    g.items.forEach((i) => push({
+      date: g.date, project_id: g.project_id, ...mat(i.material_id), movement: tr ? 'Transfer in' : 'Received',
+      source: tr ? `From ${pName(d, from?.project_id) || 'another site'}` : partyName(d, g.vendor_id) || 'Direct', ref: g.grn_no,
+      qty_in: Number(i.qty) || 0, qty_out: 0, rate: Number(i.rate) || 0,
+    }));
+  });
+  const SIGN = { 'Material Purchase': ['Purchased', 1], 'Material Return': ['Returned', -1], 'Material Sales': ['Sold', -1] };
+  txns.forEach((t) => {
+    const k = SIGN[t.type];
+    if (!k || !t.project_id) return;
+    if (t.type === 'Material Purchase') {
+      const fromGrn = t.grn_id || (/^Bill for (\S+)/.exec(t.description || '') || [])[1];
+      if (fromGrn && (t.grn_id || grnNos.has(fromGrn))) return; // already counted as the GRN delivery
+    }
+    (t.items || []).forEach((i) => {
+      const q = Number(i.qty) || 0;
+      if (!q || (!i.material_id && !i.name)) return;
+      push({
+        date: t.date, project_id: t.project_id, ...mat(i.material_id, i.name, i.unit), movement: k[0], source: partyName(d, t.party_id) || '—', ref: t.txn_no,
+        qty_in: k[1] > 0 ? q : 0, qty_out: k[1] < 0 ? q : 0, rate: Number(i.rate) || 0,
+      });
+    });
+  });
+  // Average rate of what came in, to value what went out by usage.
+  const avg = {};
+  out.forEach((m) => { if (m.qty_in) { const a = (avg[m.material] = avg[m.material] || { q: 0, v: 0 }); a.q += m.qty_in; a.v += m.qty_in * m.rate; } });
+  (d.material_usage || []).forEach((u) => {
+    const tr = /^Transfer (\S+)/.exec(u.note || '');
+    const to = tr && txnByNo[tr[1]];
+    const m = mat(u.material_id);
+    const a = avg[m.material];
+    push({
+      date: u.date, project_id: u.project_id, ...m, movement: tr ? 'Transfer out' : 'Used',
+      source: tr ? `To ${pName(d, to?.to_project_id) || 'another site'}` : (u.task_id && d.tasksById?.[u.task_id]?.name) || 'Site use', ref: tr ? tr[1] : '',
+      qty_in: 0, qty_out: Number(u.qty) || 0, rate: a && a.q ? a.v / a.q : 0,
+    });
+  });
+  return out;
+}
+
+// Stock of each material on one site (or all sites): in, out, left, average rate and value.
 export function stockByMaterial(d, projectId = null) {
   const m = {};
-  const get = (id) => (m[id] = m[id] || { material_id: id, received: 0, used: 0, value: 0 });
-  d.material_receipts.filter((g) => !projectId || g.project_id === projectId).forEach((g) =>
-    g.items.forEach((i) => { const x = get(i.material_id); x.received += Number(i.qty); x.value += i.qty * i.rate; })
-  );
-  d.material_usage.filter((u) => !projectId || u.project_id === projectId).forEach((u) => (get(u.material_id).used += Number(u.qty)));
-  return d.materials.map((mat) => {
-    const x = m[mat.id] || { received: 0, used: 0, value: 0 };
-    const rate = x.received ? x.value / x.received : 0;
+  materialMoves(d, projectId).forEach((x) => {
+    const key = x.material_id || 'n:' + x.material.toLowerCase();
+    const r = (m[key] = m[key] || { id: key, material: x.material, unit: x.unit, category: x.category, received: 0, used: 0, inValue: 0, sources: new Set() });
+    r.received += x.qty_in; r.used += x.qty_out;
+    if (x.qty_in) { r.inValue += x.qty_in * x.rate; if (x.movement !== 'Transfer in') r.sources.add(x.source); }
+  });
+  (d.materials || []).forEach((mat) => { m[mat.id] = m[mat.id] || { id: mat.id, material: mat.name, unit: mat.unit, category: mat.category, received: 0, used: 0, inValue: 0, sources: new Set() }; });
+  return Object.values(m).map((x) => {
+    const rate = x.received ? x.inValue / x.received : 0;
     const stock = x.received - x.used;
-    return { id: mat.id, material: mat.name, unit: mat.unit, category: mat.category, received: x.received, used: x.used, stock, rate, value: Math.max(0, stock) * rate,
-      level: x.received === 0 ? 'No stock' : stock <= x.received * 0.1 ? 'Low' : 'OK' };
+    return { id: x.id, material: x.material, unit: x.unit, category: x.category, received: x.received, used: x.used, stock, rate, value: Math.max(0, stock) * rate,
+      in_value: x.inValue, sources: [...x.sources].join(', '), level: x.received === 0 ? 'No stock' : stock <= x.received * 0.1 ? 'Low' : 'OK' };
   });
 }
 
