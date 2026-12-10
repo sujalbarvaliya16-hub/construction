@@ -79,7 +79,9 @@ function Report({ def }) {
   const cards = useMemo(() => def.cards(filtered), [def, filtered]);
   const charts = useMemo(() => def.charts(filtered), [def, filtered]);
 
-  const allColumns = view === 'summary' ? def.summary.columns : def.columns;
+  // The added Note column only shows when at least one row has a note.
+  const anyNote = useMemo(() => baseRows.some((r) => r.note), [baseRows]);
+  const allColumns = view === 'summary' ? def.summary.columns : def.columns.filter((c) => !c.autoNote || anyNote);
   const columns = allColumns.filter((c) => !hidden[view].includes(c.key));
   const sort = sorts[view];
 

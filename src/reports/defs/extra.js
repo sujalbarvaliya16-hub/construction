@@ -126,7 +126,7 @@ const subconReports = [
     tables: WO_T,
     build: (d) => (d.work_orders || []).map((w) => {
       const s = woSummary(w, d);
-      return { date: w.date, wo_no: w.wo_no, title: w.title, project: nameOf(d.projectsById, w.project_id), party: nameOf(d.partiesById, w.vendor_id), status: w.status,
+      return { date: w.date, wo_no: w.wo_no, title: w.title, note: w.note || '', project: nameOf(d.projectsById, w.project_id), party: nameOf(d.partiesById, w.vendor_id), status: w.status,
         value: s.value, done: s.done, progress: s.progress, billed: s.billed, paid: s.paid, due: s.due, unbilled: Math.max(0, s.done - (s.billed ? bSub(s.bills) : 0)), milestones: `${s.milestonesDone} / ${s.milestones}` };
     }),
     columns: [col('date', 'Date', 'date'), col('wo_no', 'WO no.'), col('title', 'Title'), col('project', 'Project'), col('party', 'Sub contractor'), col('milestones', 'Milestones'),
@@ -183,7 +183,7 @@ const subconReports = [
     description: 'Each work order item: ordered, measured, billed and un-billed quantity.',
     tables: WO_T,
     build: (d) => (d.work_orders || []).flatMap((w) => Object.values(woSummary(w, d).prog).map((i) => ({
-      wo_no: w.wo_no, date: w.date, project: nameOf(d.projectsById, w.project_id), party: nameOf(d.partiesById, w.vendor_id), item: i.name, unit: i.unit, rate: i.rate,
+      wo_no: w.wo_no, date: w.date, note: w.note || '', project: nameOf(d.projectsById, w.project_id), party: nameOf(d.partiesById, w.vendor_id), item: i.name, unit: i.unit, rate: i.rate,
       qty: i.qty, measured: i.measured, billed: i.billed, unbilled: i.unbilled, value: i.qty * i.rate, unbilled_value: i.unbilled * i.rate, progress: i.qty ? (i.measured / i.qty) * 100 : 0,
     }))),
     columns: [col('wo_no', 'WO no.'), col('project', 'Project'), col('party', 'Sub contractor'), col('item', 'Item'), col('unit', 'Unit'), col('rate', 'Rate', 'money'), col('qty', 'Order qty', 'number'),

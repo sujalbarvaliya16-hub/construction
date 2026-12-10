@@ -19,7 +19,21 @@ export const GROUPS = [
   { id: 'misc', title: 'Business Summary', description: 'Project P&L, monthly profit and pending approvals', icon: 'BarChart3' },
 ];
 
-export const REPORTS = [...paymentReports, ...partyReports, ...salesReports, ...expenseReports, ...progressReports, ...materialReports, ...extraReports];
+// Every report shows the note written on its entries (transaction "Note", work order note, progress remarks).
+// A report that already has a note column keeps it, shown and labelled "Note"; the others get a "Note" column at the end.
+// That added column is left out of the table when none of the report's rows has a note (totals per party, stock…).
+const NOTE_KEYS = ['description', 'note', 'remarks'];
+function withNote(r) {
+  const own = r.columns.find((c) => NOTE_KEYS.includes(c.key));
+  if (own) return { ...r, columns: r.columns.map((c) => (c === own ? { ...c, hidden: false, label: c.key === 'description' && c.label === 'Description' && r.group !== 'subcon' ? 'Note' : c.label } : c)) };
+  return {
+    ...r,
+    build: (d) => r.build(d).map((x) => ({ ...x, note: x.note ?? x.description ?? x.remarks ?? '' })),
+    columns: [...r.columns, { key: 'note', label: 'Note', type: 'text', autoNote: true }],
+  };
+}
+
+export const REPORTS = [...paymentReports, ...partyReports, ...salesReports, ...expenseReports, ...progressReports, ...materialReports, ...extraReports].map(withNote);
 
 export const getReport = (id) => REPORTS.find((r) => r.id === id);
 export const getGroup = (id) => GROUPS.find((g) => g.id === id);

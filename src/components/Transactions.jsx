@@ -51,6 +51,7 @@ export function NewTxnButton({ onPick }) {
 // Transaction list like the client's app: date badge, party, details, amount + status.
 export default function Transactions({ data, rows, projectId, partyId, showProject = true, left, title = 'Transactions' }) {
   const [cat, setCat] = useState('');
+  const [proj, setProj] = useState(''); // '' all, '-' company entries (no project), else a project id
   const [type, setType] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -66,7 +67,7 @@ export default function Transactions({ data, rows, projectId, partyId, showProje
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return rows
-      .filter((t) => (!cat || t.category === cat) && (!type || t.type === type) && (!from || t.date >= from) && (!to || t.date <= to))
+      .filter((t) => (!proj || (proj === '-' ? !t.project_id : t.project_id === proj || t.to_project_id === proj)) && (!cat || t.category === cat) && (!type || t.type === type) && (!from || t.date >= from) && (!to || t.date <= to))
       .map((t) => ({
         ...t,
         project: nameOf(data.projectsById, t.project_id),
@@ -75,13 +76,16 @@ export default function Transactions({ data, rows, projectId, partyId, showProje
       }))
       .filter((t) => !needle || [t.party, t.txn_no, t.type, t.description, t.project].some((x) => String(x || '').toLowerCase().includes(needle)))
       .sort((a, b) => (a.date === b.date ? String(b.created_at).localeCompare(String(a.created_at)) : a.date < b.date ? 1 : -1));
-  }, [rows, cat, type, from, to, q, data]);
-  const filters = [cat, type, from, to].filter(Boolean).length;
+  }, [rows, proj, cat, type, from, to, q, data]);
+  const filters = [proj, cat, type, from, to].filter(Boolean).length;
+  const projLabel = proj === '-' ? 'Company (no project)' : proj ? nameOf(data.projectsById, proj) : '';
+  // Projects that have entries in this list, for the Project filter.
+  const projOptions = useMemo(() => [...new Set(rows.map((t) => t.project_id).filter(Boolean))].map((id) => ({ id, name: nameOf(data.projectsById, id) || '—' })).sort((a, b) => a.name.localeCompare(b.name)), [rows, data]);
 
   const exportOpts = () => {
     const columns = [{ key: 'date', label: 'Date', type: 'date' }, { key: 'txn_no', label: 'No.', type: 'text' }, { key: 'type', label: 'Type', type: 'text' }, { key: 'project', label: 'Project', type: 'text' },
-      { key: 'party', label: 'Party', type: 'text' }, { key: 'description', label: 'Details', type: 'text' }, { key: 'amount', label: 'Amount', type: 'money' }, { key: 'status', label: 'Status', type: 'text' }];
-    return { company: data.company?.[0]?.name, logo: data.company?.[0]?.logo, title, filterText: [cat, type, from && 'from ' + from, to && 'to ' + to].filter(Boolean).join(', '), rowCount: list.length, rows: list, columns };
+      { key: 'party', label: 'Party', type: 'text' }, { key: 'description', label: 'Note', type: 'text' }, { key: 'amount', label: 'Amount', type: 'money' }, { key: 'status', label: 'Status', type: 'text' }];
+    return { company: data.company?.[0]?.name, logo: data.company?.[0]?.logo, title, filterText: [projLabel, cat, type, from && 'from ' + from, to && 'to ' + to].filter(Boolean).join(', '), rowCount: list.length, rows: list, columns };
   };
 
   const viewingRow = viewing && data.transactionsById[viewing];
@@ -92,7 +96,14 @@ export default function Transactions({ data, rows, projectId, partyId, showProje
         {left}
         <button className={'icon-box' + (filters ? ' on' : '')} title="Filter" onClick={() => setShowFilter(!showFilter)}><SlidersHorizontal />{cat || type ? <span className="bubble">{[cat, type].filter(Boolean).length}</span> : null}</button>
         <button className="icon-box" title="Date range" onClick={() => setShowDates(!showDates)}><CalendarDays />{from || to ? <span className="bubble">1</span> : null}</button>
-        {filters > 0 && <button className="link-btn" onClick={() => { setCat(''); setType(''); setFrom(''); setTo(''); }}>Clear Filter</button>}
+        {showProject && !projectId && (
+          <select className={'input select-sm' + (proj ? ' on' : '')} value={proj} onChange={(e) => setProj(e.target.value)} aria-label="Project">
+            <option value="">All projects</option>
+            <option value="-">Company (no project)</option>
+            {projOptions.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        )}
+        {filters > 0 && <button className="link-btn" onClick={() => { setProj(''); setCat(''); setType(''); setFrom(''); setTo(''); }}>Clear Filter</button>}
         <label className="search" style={{ flex: '0 1 260px' }}>
           <Search /><input className="input" placeholder="Search party, number…" value={q} onChange={(e) => setQ(e.target.value)} />
         </label>
