@@ -24,6 +24,12 @@ function summaryBlock(cards) {
   return [['Summary'], ...cards.map((c) => [c.label, c.format === 'money' ? Math.round(c.value * 100) / 100 : formatCard(c.value, c.format), c.note || '']), []];
 }
 
+// A report with a summary view exports both: its summary table, then all entries.
+function bodyBlock({ rows, columns, totals, sections }) {
+  if (!sections) return tableBlock(rows, columns, totals);
+  return sections.flatMap((x, i) => [...(i ? [[]] : []), [x.title], ...tableBlock(x.rows, x.columns, x.totals)]);
+}
+
 function tableBlock(rows, columns, totals) {
   const out = [columns.map((c) => c.label)];
   rows.forEach((r) => out.push(columns.map((c) => rawCell(r[c.key], c.type))));
@@ -33,7 +39,7 @@ function tableBlock(rows, columns, totals) {
 
 export function exportExcel(opts) {
   const { title, rows, columns, totals, cards, includeSummary } = opts;
-  const aoa = [...headerBlock(opts), ...(includeSummary ? summaryBlock(cards) : []), ...tableBlock(rows, columns, totals)];
+  const aoa = [...headerBlock(opts), ...(includeSummary ? summaryBlock(cards) : []), ...bodyBlock(opts)];
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   ws['!cols'] = columns.map((c) => ({ wch: Math.max(c.label.length + 2, c.type === 'text' ? 22 : 14) }));
   const wb = XLSX.utils.book_new();
@@ -43,7 +49,7 @@ export function exportExcel(opts) {
 
 export function exportCSV(opts) {
   const { title, rows, columns, totals, cards, includeSummary } = opts;
-  const aoa = [...headerBlock(opts), ...(includeSummary ? summaryBlock(cards) : []), ...tableBlock(rows, columns, totals)];
+  const aoa = [...headerBlock(opts), ...(includeSummary ? summaryBlock(cards) : []), ...bodyBlock(opts)];
   downloadCSV(aoa, `${safeName(title)}_${todayISO()}.csv`);
 }
 

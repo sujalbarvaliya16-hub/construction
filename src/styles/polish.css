@@ -140,3 +140,11 @@ a.list-row:hover, button.list-row:hover { background: #f7f5fe !important; }
   thead th { white-space: nowrap !important; }
   th .sort, th svg, .row-actions, td.actions, th.actions { display: none !important; }
 }
+
+/* Report PDF: summary table, then all entries */
+.print-section-title { display: none; }
+@media print {
+  .print-section + .print-section { margin-top: 14px; }
+  .print-section-title { display: block; font-size: 13px; margin: 6px 0; break-after: avoid; }
+  .print-section-title small { font-weight: 400; color: #555; }
+}

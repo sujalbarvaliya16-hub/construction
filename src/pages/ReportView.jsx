@@ -94,6 +94,23 @@ function Report({ def }) {
   }, [view, filtered, sort, def]);
 
   const totals = useMemo(() => calcTotals(tableRows, columns), [tableRows, columns]);
+
+  // Reports with a summary view export both tables together: the summary, then every entry behind it
+  // (for the filters chosen, e.g. one material), whichever view is on screen.
+  const both = useMemo(() => {
+    if (!def.summary) return null;
+    const s = def.summary;
+    const ss = sorts.summary;
+    const raw = summarize(filtered, s.group, s.fields, filtered);
+    const srows = s.order && (!ss || ss === s.defaultSort) ? [...raw].sort(s.order) : sortRows(raw, ss, s.columns);
+    const scols = s.columns.filter((c) => !hidden.summary.includes(c.key));
+    const dcols = def.columns.filter((c) => (!c.autoNote || anyNote) && !hidden.details.includes(c.key));
+    const drows = sortRows(filtered, sorts.details, def.columns);
+    return [
+      { title: `Summary · ${s.label}`, rows: srows, columns: scols, totals: calcTotals(srows, scols) },
+      { title: 'All entries', rows: drows, columns: dcols, totals: calcTotals(drows, dcols) },
+    ];
+  }, [def, filtered, sorts, hidden, anyNote]);
   const pageCount = Math.max(1, Math.ceil(tableRows.length / PAGE));
   const pageRows = printing ? tableRows : tableRows.slice(page * PAGE, page * PAGE + PAGE);
 
@@ -118,7 +135,7 @@ function Report({ def }) {
       return { ...s, [view]: { key, dir } };
     });
 
-  const exportOpts = { company, title: def.title, filterText: filterSummary, rowCount: tableRows.length, rows: tableRows, columns, totals, cards, includeSummary };
+  const exportOpts = { company, title: def.title, filterText: filterSummary, rowCount: tableRows.length, rows: tableRows, columns, totals, cards, includeSummary, sections: both };
 
   if (error) return <div className="page empty"><h3>Could not load this report</h3><p>{error}</p></div>;
   if (!data) return <div className="loading"><div className="spinner" /></div>;
@@ -138,7 +155,7 @@ function Report({ def }) {
           </div>
         </div>
         <div className="small" style={{ textAlign: 'right' }}>
-          Generated {fmtDate(todayISO())} · {tableRows.length} rows
+          Generated {fmtDate(todayISO())} · {both ? `${both[1].rows.length} entries` : `${tableRows.length} rows`}
           <br />
           {filterSummary || 'No filters'}
         </div>
@@ -242,6 +259,13 @@ function Report({ def }) {
             <p>Try a wider date range or remove a filter.</p>
             {(nActive > 0 || search) && <button className="btn" style={{ marginTop: 12 }} onClick={resetFilters}><RotateCcw /> Reset filters</button>}
           </div>
+        ) : printing && both ? (
+          both.map((b) => (
+            <div key={b.title} className="print-section">
+              <h3 className="print-section-title">{b.title} <small>· {b.rows.length.toLocaleString('en-IN')} rows</small></h3>
+              <DataTable rows={b.rows} columns={b.columns} sort={null} onSort={() => {}} totals={b.totals} startIndex={0} />
+            </div>
+          ))
         ) : (
           <DataTable rows={pageRows} columns={columns} sort={sort} onSort={onSort} totals={totals} startIndex={printing ? 0 : page * PAGE} />
         )}
@@ -283,7 +307,7 @@ function ExportMenu({ includeSummary, setIncludeSummary, onExcel, onCSV, onPrint
             <FileText /><span>CSV<small>For Tally, Google Sheets, other tools</small></span>
           </button>
           <button className="menu-item" onClick={() => run(onPrint)}>
-            <Printer /><span>PDF<small>Opens the print window — choose “Save as PDF”</small></span>
+            <Printer /><span>PDF<small>Summary and all entries for these filters · choose “Save as PDF”</small></span>
           </button>
           <div className="menu-sep" />
           <label className="check-row">
