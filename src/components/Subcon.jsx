@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, ArrowLeft, Ruler, Pencil, Trash2, Check, FileText, Printer, HandCoins } from 'lucide-react';
+import { Plus, ArrowLeft, Ruler, Pencil, Trash2, Check, FileText, Printer, HandCoins, X, ClipboardList } from 'lucide-react';
 import { Drawer, Field, validate, ListTable, ProgressBar, Tabs, FormDrawer, Empty } from './ui.jsx';
 import { StatusBadge } from './Cells.jsx';
 import MeasurementBook from './MeasurementBook.jsx';
@@ -7,7 +7,7 @@ import TransactionForm from './TransactionForm.jsx';
 import { TransactionDetail } from './Transactions.jsx';
 import { createRow, updateRow, deleteRow } from '../data/db.js';
 import { nextNumber } from '../data/hooks.js';
-import { UNITS } from '../data/domain.js';
+import { UNITS, mbTotal } from '../data/domain.js';
 import { woSummary } from '../data/workOrders.js';
 import { printTransaction } from '../utils/invoice.js';
 import { nameOf } from '../reports/common.js';
@@ -61,6 +61,7 @@ export default function SubconTab({ data, projectId }) {
 function WorkOrderView({ wo, data, onBack, onEdit }) {
   const [tab, setTab] = useState('items');
   const [measure, setMeasure] = useState(null); // item
+  const [viewMb, setViewMb] = useState(null); // item whose order measurement is shown
   const [billing, setBilling] = useState(false);
   const [viewTxn, setViewTxn] = useState(null);
   const [paying, setPaying] = useState(null);
@@ -85,7 +86,7 @@ function WorkOrderView({ wo, data, onBack, onEdit }) {
   function printWO() {
     printTransaction({
       id: wo.id, txn_no: wo.wo_no, type: 'Work Order', category: 'Order', date: wo.date, project_id: wo.project_id, party_id: wo.vendor_id, work_order_id: null,
-      items: wo.items.map((i) => ({ ...i, amount: i.qty * i.rate })), subtotal: itemSub, tax: gst, gst_pct: wo.gst, amount: itemSub + gst, description: wo.note,
+      items: wo.items.map((i) => ({ ...i, amount: i.qty * i.rate, measurements: i.mb || [] })), subtotal: itemSub, tax: gst, gst_pct: wo.gst, amount: itemSub + gst, description: wo.note,
       terms: (wo.milestones || []).length ? 'Payment milestones: ' + wo.milestones.map((m) => `${m.name} (${m.percent}%)`).join(', ') : null,
     }, data);
   }
@@ -131,11 +132,12 @@ function WorkOrderView({ wo, data, onBack, onEdit }) {
           <div className="card table-card">
             <div className="table-wrap">
               <table className="table">
-                <thead><tr><th>S.No</th><th>Item</th><th className="right">Unit rate</th><th className="right">Order qty</th><th className="right">Work done</th><th>Progress</th><th className="right">Billed qty</th><th className="right">Un-billed</th><th className="right">Amount</th><th /></tr></thead>
+                <thead><tr><th>S.No</th><th>Item</th><th>N x L x W x H</th><th className="right">Unit rate</th><th className="right">Order qty</th><th className="right">Work done</th><th>Progress</th><th className="right">Billed qty</th><th className="right">Un-billed</th><th className="right">Amount</th><th /></tr></thead>
                 <tbody>
                   {s.items.map((i, k) => (
                     <tr key={i.id}>
                       <td>{k + 1}</td><td>{i.name}{i.task_id && <div className="muted" style={{ fontSize: 11.5 }}>BOQ: {nameOf(data.tasksById, i.task_id)}</div>}</td>
+                      <td className="nowrap">{i.mb?.length ? <button className="mb-added" onClick={() => setViewMb(i)} title="See the measurement">{i.mb.length} Added <ClipboardList size={14} /></button> : <span className="muted">—</span>}</td>
                       <td className="right num">{money(i.rate)}</td><td className="right num">{i.qty} {i.unit}</td><td className="right num">{i.measured} {i.unit}</td>
                       <td style={{ minWidth: 120 }}><ProgressBar value={i.qty ? (i.measured / i.qty) * 100 : 0} /></td>
                       <td className="right num">{i.billed}</td><td className="right num">{i.unbilled}</td><td className="right num">{money(i.qty * i.rate)}</td>
@@ -195,6 +197,7 @@ function WorkOrderView({ wo, data, onBack, onEdit }) {
           ]} />
       )}
 
+      {viewMb && <MeasurementView item={viewMb} date={viewMb.mb_date} onClose={() => setViewMb(null)} />}
       <MeasurementBook open={!!measure} title={measure ? `${measure.name} · ${wo.wo_no}` : ''} unit={measure?.unit} onClose={() => setMeasure(null)} onSave={saveMeasurements} />
       <TransactionForm open={billing} onClose={() => setBilling(false)} data={data} workOrderId={wo.id} />
       <TransactionForm open={!!paying} onClose={() => setPaying(null)} data={data} againstBill={paying} />
@@ -218,9 +221,10 @@ function WorkOrderForm({ open, wo, data, projectId, onClose, onSaved }) {
   const [items, setItems] = useState([]);
   const [ms, setMs] = useState([]);
   const [errors, setErrors] = useState({});
+  const [mbItem, setMbItem] = useState(null); // index of the item whose Measurement Book is open
   useEffect(() => {
     if (!open) return;
-    setErrors({});
+    setErrors({}); setMbItem(null);
     if (wo) { setV({ ...wo }); setItems(wo.items.map((i) => ({ ...i }))); setMs((wo.milestones || []).map((m) => ({ ...m }))); return; }
     setV({ date: todayISO(), status: 'Pending', gst: 0, vendor_id: '', title: '', note: '' });
     setItems([{ id: uid(), name: '', unit: 'sqft', qty: '', rate: '', task_id: '' }]);
@@ -247,7 +251,7 @@ function WorkOrderForm({ open, wo, data, projectId, onClose, onSaved }) {
     if (Object.keys(errs).length) return;
     const row = {
       vendor_id: v.vendor_id, title: v.title, date: v.date, status: v.status, gst: Number(v.gst) || 0, retention_pct: 0, note: v.note || null,
-      items: good.map((i) => ({ id: i.id || uid(), name: i.name, unit: i.unit, qty: Number(i.qty), rate: Number(i.rate) || 0, task_id: i.task_id || null })),
+      items: good.map((i) => ({ id: i.id || uid(), name: i.name, unit: i.unit, qty: Number(i.qty), rate: Number(i.rate) || 0, task_id: i.task_id || null, ...(i.mb?.length ? { mb: i.mb, mb_date: i.mb_date || v.date } : {}) })),
       milestones: ms.filter((m) => m.name).map((m) => ({ ...m, id: m.id || uid(), percent: Number(m.percent) || 0 })),
     };
     const saved = wo ? await updateRow('work_orders', wo.id, row)
@@ -279,6 +283,11 @@ function WorkOrderForm({ open, wo, data, projectId, onClose, onSaved }) {
               <input className="input" placeholder="Qty" aria-label="Qty" type="number" step="any" value={i.qty} onChange={(e) => setItem(k, 'qty', e.target.value)} />
               <input className="input" placeholder="Rate ₹" aria-label="Rate ₹" type="number" step="any" value={i.rate} onChange={(e) => setItem(k, 'rate', e.target.value)} />
               <button className="btn btn-ghost icon-btn btn-sm" aria-label="Remove item" onClick={() => setItems(items.filter((_, j) => j !== k))}><Trash2 /></button>
+              <div className="wo-mb-link">
+                <button type="button" className={i.mb?.length ? 'mb-done' : ''} onClick={() => setMbItem(k)}>
+                  {i.mb?.length ? `Measurement: ${i.mb.length} Added · ${mbTotal(i.mb, i.unit)} ${i.unit} · Edit` : '+ Add Measurement'}
+                </button>
+              </div>
             </div>
           ))}
           <datalist id="wo-rates">{rates.map((r) => <option key={r.id} value={r.name} />)}</datalist>
@@ -299,6 +308,47 @@ function WorkOrderForm({ open, wo, data, projectId, onClose, onSaved }) {
         </div>
         <Field field={{ key: 'note', label: 'Note / terms', type: 'textarea' }} value={v.note} onChange={(x) => setV({ ...v, note: x })} />
       </div>
+      <MeasurementBook open={mbItem != null} title={items[mbItem]?.name || 'Item'} unit={items[mbItem]?.unit} rows={items[mbItem]?.mb} date={items[mbItem]?.mb_date}
+        onClose={() => setMbItem(null)}
+        onSave={(rows, total, day) => {
+          // The measurement total becomes the item's order quantity, like the client's app.
+          setItems((xs) => xs.map((x, j) => (j === mbItem ? { ...x, mb: rows, mb_date: day, qty: rows.length ? total : x.qty } : x)));
+          setMbItem(null);
+        }} />
     </Drawer>
+  );
+}
+
+// Read-only Measurement Book of a work order item (the "1 Added" link in the items table).
+function MeasurementView({ item, date: day, onClose }) {
+  const fmt = (n) => (n === '' || n == null ? '' : Number(n).toLocaleString('en-IN', { maximumFractionDigits: 3 }));
+  return (
+    <div className="modal-backdrop mb-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="mb-modal" role="dialog" aria-modal="true" aria-label="Measurement Book">
+        <header className="mb-head">
+          <div className="mb-title"><h2>Measurement Book</h2><p>{item.name}</p></div>
+          {day && <span className="mb-date">{date(day)}</span>}
+          <button className="mb-close" onClick={onClose} aria-label="Close"><X size={18} /></button>
+        </header>
+        <div className="mb-body">
+          <div className="mb-bar"><span className="mb-label">Measurements</span></div>
+          <div className="table-wrap">
+            <table className="mini-table mb-view">
+              <thead><tr><th>Description</th><th>Location</th><th className="right">Nos</th><th className="right">L</th><th className="right">W</th><th className="right">H</th><th className="right">Qty</th></tr></thead>
+              <tbody>
+                {item.mb.map((r, k) => (
+                  <tr key={k} className={r.deduct ? 'neg-val' : ''}>
+                    <td>{r.deduct ? 'Deduct: ' : ''}{r.description || '—'}</td><td>{r.location || '—'}</td>
+                    <td className="right num">{fmt(r.nos)}</td><td className="right num">{fmt(r.length)}</td><td className="right num">{fmt(r.width)}</td><td className="right num">{fmt(r.height)}</td>
+                    <td className="right num"><b>{r.deduct ? '−' : ''}{fmt(Math.abs(r.qty))}</b></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="mb-sub"><span>Subtotal</span><b>{fmt(mbTotal(item.mb, item.unit))} {item.unit}</b></div>
+        </div>
+      </div>
+    </div>
   );
 }

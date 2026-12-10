@@ -216,7 +216,7 @@ a.bal-card:hover { border-color: var(--brand); }
 
 /* ---- Measurement Book (as in the client's current app) ---- */
 .mb-backdrop { z-index: 120; }
-.mb-modal { width: 880px; max-width: 100%; max-height: calc(100vh - 48px); overflow: auto; background: #fff; border-radius: 6px; box-shadow: var(--shadow-pop); }
+.mb-modal { width: 880px; max-width: calc(100vw - 48px); max-height: calc(100vh - 48px); overflow: auto; background: #fff; border-radius: 6px; box-shadow: var(--shadow-pop); }
 .mb-head { display: flex; align-items: flex-start; gap: 14px; padding: 22px 22px 20px; border-bottom: 1px solid var(--border); }
 .mb-title { flex: 1; min-width: 0; }
 .mb-title h2 { font-size: 19px; font-weight: 600; margin: 0; color: #1b1b2f; }
@@ -414,3 +414,12 @@ a.bal-card:hover { border-color: var(--brand); }
 }
 /* Tablet / phone: the menu slides in and closes on its own, so no fold button there */
 @media (max-width: 1023px) { .side-fold { display: none; } }
+
+/* Work order items: order measurement ("1 Added") */
+.wo-mb-link { grid-column: 1 / -1; display: flex; justify-content: flex-end; margin-top: -2px; }
+.wo-mb-link button { border: 0; background: none; color: var(--brand); font-size: 12.5px; cursor: pointer; padding: 2px 0; }
+.wo-mb-link button.mb-done { color: #15803d; }
+.mb-added { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; padding: 0; }
+.mb-added svg { color: var(--brand); }
+.mb-added:hover { color: var(--brand); text-decoration: underline; }
+.mb-view td, .mb-view th { white-space: nowrap; }
