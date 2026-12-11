@@ -270,18 +270,18 @@ const complianceReports = [
 const miscReports = [
   {
     id: 'project-financial-summary', group: 'misc', title: 'Project Financial Summary',
-    description: 'Per project: sales, expense, margin, money in and out, and what is still to receive or pay.',
+    description: 'Per project: sales, expense, margin, money in and out, the balance (in − out), and what is still to receive or pay.',
     tables: T,
     build: (d) => d.projects.map((p) => {
       const t = d.transactions.filter((x) => x.project_id === p.id);
       const s = (types, k = 'amount') => t.filter((x) => types.includes(x.type)).reduce((a, x) => a + (x[k] || 0), 0);
       const sales = s(SALES_TYPES); const expense = s(EXPENSE_TYPES) - s(['Material Return']);
       return { project: p.name, status: p.status, budget: p.budget || 0, sales, expense, margin: sales - expense, margin_pct: sales ? ((sales - expense) / sales) * 100 : 0,
-        money_in: s(['Payment In']), money_out: s(['Payment Out']), to_receive: sales - s(SALES_TYPES, 'settled_amount'), to_pay: s(EXPENSE_TYPES) - s(EXPENSE_TYPES, 'settled_amount') };
+        money_in: s(['Payment In']), money_out: s(['Payment Out']), balance: s(['Payment In']) - s(['Payment Out']), to_receive: sales - s(SALES_TYPES, 'settled_amount'), to_pay: s(EXPENSE_TYPES) - s(EXPENSE_TYPES, 'settled_amount') };
     }),
     columns: [col('project', 'Project'), col('status', 'Status', 'status'), col('sales', 'Sales', 'money', { total: true }), col('expense', 'Expense', 'money', { total: true }),
       col('margin', 'Margin', 'money', { total: true, signed: true }), col('margin_pct', 'Margin %', 'percent'), col('money_in', 'Money in', 'money', { total: true }), col('money_out', 'Money out', 'money', { total: true }),
-      col('to_receive', 'To receive', 'money', { total: true }), col('to_pay', 'To pay', 'money', { total: true })],
+      col('balance', 'Balance', 'money', { total: true, signed: true }), col('to_receive', 'To receive', 'money', { total: true }), col('to_pay', 'To pay', 'money', { total: true })],
     filters: [f.project, f.status], defaultSort: { key: 'sales', dir: 'desc' },
     cards: (rows) => [{ label: 'Sales', value: sum(rows, 'sales'), format: 'money' }, { label: 'Expense', value: sum(rows, 'expense'), format: 'money' },
       { label: 'Margin', value: sum(rows, 'margin'), format: 'money', signed: true }, { label: 'Cash position', value: sum(rows, 'money_in') - sum(rows, 'money_out'), format: 'money', signed: true }],
