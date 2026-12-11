@@ -25,6 +25,25 @@ export async function login(password) {
   return true;
 }
 
+async function post(path, body) {
+  if (!BASE) throw new Error('VITE_API_URL is not set in Vercel. Add it, then redeploy.');
+  const r = await fetch(`${BASE}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `Failed (${r.status})`);
+  return data;
+}
+// Forgot password: the server emails a one-time link to the owner's address. Returns the masked address.
+export async function forgotPassword() {
+  return (await post('/api/forgot', {})).sentTo;
+}
+// From the emailed link: set a new admin password, which also signs in.
+export async function resetPassword(token, password) {
+  const body = await post('/api/reset', { token, password });
+  localStorage.setItem(TOKEN_KEY, body.token);
+  localStorage.setItem(ROLE_KEY, body.role || 'admin');
+  return true;
+}
+
 async function call(method, path, body) {
   if (!BASE) throw new Error('VITE_API_URL is not set');
   const r = await fetch(`${BASE}/api/t${path}`, {

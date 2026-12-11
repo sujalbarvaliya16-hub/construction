@@ -46,6 +46,8 @@ export default function App() {
 
   const needsLogin = db.name === 'api';
   const [loggedIn, setLoggedIn] = useState(() => !needsLogin || !!getToken());
+  // An emailed reset link (?reset=…) opens the new-password screen even when already signed in.
+  const [resetLink, setResetLink] = useState(() => needsLogin && new URLSearchParams(location.search).has('reset'));
 
   useEffect(() => {
     const out = () => { setLoggedIn(false); setReady(false); };
@@ -60,7 +62,7 @@ export default function App() {
     ensureData().then(() => setReady(true)).catch((e) => setError(e.message));
   }, [loggedIn]);
 
-  if (!loggedIn) return <Login onDone={() => setLoggedIn(true)} />;
+  if (!loggedIn || resetLink) return <Login onDone={() => { setResetLink(false); setLoggedIn(true); }} />;
 
   return (
     <div className={'shell' + (navOpen ? ' nav-open' : '')}>

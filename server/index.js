@@ -15,6 +15,11 @@ const {
   AUTH_SECRET,
   CORS_ORIGIN = '*',
   TOKEN_DAYS = '30',
+  // Forgot password: the reset link is emailed (through Resend) to RESET_EMAIL only.
+  RESEND_API_KEY,
+  RESET_EMAIL,
+  MAIL_FROM = 'Shriji Construction <onboarding@resend.dev>',
+  APP_URL, // the site address used in the emailed link, e.g. https://www.shrijiconstructions.in
 } = process.env;
 
 if (!APP_PASSWORD || !AUTH_SECRET) {
@@ -196,6 +201,67 @@ app.post('/api/login', wrapAsync(async (req, res) => {
   }
   tries.delete(ip);
   res.json({ token: makeToken(role), role });
+}));
+
+// ---------------- forgot password ----------------
+// "Forgot password" emails a one-time link (valid 30 minutes) to RESET_EMAIL, never to an address typed
+// on the page. Opening it sets a new admin password (kept as a salted hash), which signs you in.
+const RESET_MINUTES = 30;
+const resetAsks = [];
+const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
+const maskEmail = (e) => String(e).replace(/^(.{2})[^@]*(.{0,2}@)/, (_, a, b) => a + '•••••' + b);
+function siteUrl(req) {
+  if (APP_URL) return APP_URL.replace(/\/+$/, '');
+  const o = String(req.headers.origin || '').replace(/\/+$/, '');
+  if (o && (origins.includes(o) || origins.includes('*'))) return o;
+  return origins.find((x) => x !== '*' && !/localhost/.test(x)) || '';
+}
+async function sendMail({ subject, html, text }) {
+  const r = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: MAIL_FROM, to: [RESET_EMAIL], subject, html, text }),
+  });
+  if (!r.ok) {
+    const body = await r.json().catch(() => ({}));
+    throw new Error(`Email not sent: ${body.message || r.status}`);
+  }
+}
+app.post('/api/forgot', wrapAsync(async (req, res) => {
+  if (!RESEND_API_KEY || !RESET_EMAIL) return res.status(503).json({ error: 'Password reset by email is not set up on the server yet.' });
+  const now = Date.now();
+  while (resetAsks.length && now - resetAsks[0] > 15 * 60e3) resetAsks.shift();
+  if (resetAsks.length >= 3) return res.status(429).json({ error: 'A reset email was sent a moment ago. Check the inbox (and spam), or wait 15 minutes.' });
+  resetAsks.push(now);
+  const site = siteUrl(req);
+  if (!site) return res.status(500).json({ error: 'Set APP_URL on the server.' });
+  const token = crypto.randomBytes(32).toString('base64url');
+  await store.insert('_auth', { id: 'reset', hash: sha(token), exp: now + RESET_MINUTES * 60e3 });
+  const link = `${site}/?reset=${token}`;
+  await sendMail({
+    subject: 'Reset your Shriji Construction password',
+    text: `Someone asked to reset the Shriji Construction app password.\n\nSet a new password here (the link works once, for ${RESET_MINUTES} minutes):\n${link}\n\nIf this was not you, ignore this email; the password stays the same.`,
+    html: `<div style="font-family:Arial,sans-serif;font-size:15px;color:#111;max-width:480px">
+      <h2 style="margin:0 0 12px">Reset your password</h2>
+      <p>Someone asked to reset the <b>Shriji Construction</b> app password.</p>
+      <p><a href="${link}" style="display:inline-block;background:#6d4aff;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:bold">Set a new password</a></p>
+      <p style="color:#555;font-size:13px">The link works once, for ${RESET_MINUTES} minutes. If this was not you, ignore this email; the password stays the same.</p>
+    </div>`,
+  });
+  res.json({ ok: true, sentTo: maskEmail(RESET_EMAIL) });
+}));
+app.post('/api/reset', wrapAsync(async (req, res) => {
+  const token = String(req.body?.token || '');
+  const pw = String(req.body?.password || '');
+  const rec = await store.get('_auth', 'reset');
+  const ok = token && rec?.hash && rec.exp > Date.now()
+    && crypto.timingSafeEqual(Buffer.from(sha(token)), Buffer.from(rec.hash));
+  if (!ok) return res.status(400).json({ error: 'This reset link has expired or was already used. Ask for a new one.' });
+  if (pw.length < 6) return res.status(400).json({ error: 'Use at least 6 characters' });
+  if (await storedPasswordMatches('staff', pw)) return res.status(400).json({ error: 'Pick a password different from the second role\'s' });
+  await store.insert('_auth', { id: 'admin', ...hashPassword(pw) });
+  await store.remove('_auth', 'reset');
+  res.json({ token: makeToken('admin'), role: 'admin' });
 }));
 
 const api = express.Router();

@@ -433,3 +433,7 @@ td .mb-added + .mb-added { display: flex; margin-top: 2px; }
 @media (max-width: 640px) { .add-new-box { grid-template-columns: 1fr 1fr; } }
 /* A drawer opened from inside another drawer sits on top of it */
 .stacked-drawer .drawer-backdrop { z-index: 140; }
+/* Forgot password link and screens */
+.login-link { display: block; margin: 14px auto 0; background: none; border: 0; color: #4361ee; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; padding: 4px; }
+.login-link:hover { text-decoration: underline; }
+.login-form .login-pw + label { margin-top: 14px; }
