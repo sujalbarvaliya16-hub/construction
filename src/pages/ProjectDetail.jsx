@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Plus, Pencil, FileText, ClipboardList } from 'lucide-react';
+import { Plus, Pencil, FileText, ClipboardList, Download } from 'lucide-react';
 import { useData, useTabParam, nextNumber } from '../data/hooks.js';
 import { createRow, updateRow, deleteRow } from '../data/db.js';
 import { moneySummary, projectProgress, stockByMaterial, materialMoves, TASK_STATUSES, UNITS, partyStatus } from '../data/domain.js';
@@ -68,15 +68,22 @@ export default function ProjectDetail() {
   if (!p) return <div className="page card"><Empty title="Project not found" /></div>;
 
   const taskOptions = v.tasks.map((t) => ({ value: t.id, label: `${t.name} (${t.unit})` }));
+  // Saved quotations live on the project; each keeps its own copy of the BOQ items.
+  const quotations = [...(p.quotations || [])].sort((a, b) => (b.date + b.created_at < a.date + a.created_at ? -1 : 1));
+  const downloadQuote = (q) => printTransaction({
+    id: q.id, txn_no: q.quote_no, type: 'Quotation', category: 'Quotation', date: q.date, valid_till: q.valid_till,
+    project_id: id, party_id: q.party_id, items: q.items, subtotal: q.subtotal, tax: q.tax, gst_pct: q.gst_pct, amount: q.amount, description: q.note, terms: q.terms,
+  }, data, 'PDF', { ...DEFAULT_INCLUDE, hsn: false });
+  const deleteQuote = (q) => updateRow('projects', id, { quotations: (p.quotations || []).filter((x) => x.id !== q.id) });
   const materials = data.materials.map((m) => ({ value: m.id, label: `${m.name} (${m.unit})` }));
 
   const forms = {
     project: { title: 'Edit project', fields: projectFields(data), save: (x) => updateRow('projects', id, { ...x, budget: Number(x.budget) || 0 }), remove: async () => { await deleteRow('projects', id); history.back(); } },
     // Quotation PDF of the whole BOQ, to send to the party. Each item's measurements print under it.
     quote: {
-      title: 'Quotation PDF',
-      subtitle: `All ${v.tasks.length} BOQ items, with their measurements`,
-      submitLabel: 'Download PDF',
+      title: 'New quotation',
+      subtitle: `All ${v.tasks.length} BOQ items, with their measurements. It is saved in this project and downloaded as a PDF.`,
+      submitLabel: 'Save & download PDF',
       fields: [
         { key: 'quote_no', label: 'Quotation no.', required: true, half: true },
         { key: 'date', label: 'Date', type: 'date', required: true, half: true },
@@ -91,16 +98,22 @@ export default function ProjectDetail() {
         terms: p.quote_terms || '1. Rates are as per the measurements shown.\n2. Material and labour included unless written otherwise.\n3. Payment as per running bills.',
       },
       save: async (x) => {
+        // A copy of the BOQ as it is now, so the saved quotation stays exactly as sent even if the BOQ changes later.
         const items = v.tasks.map((t) => ({ name: t.name, unit: t.unit, qty: Number(t.boq_qty) || 0, rate: Number(t.rate) || 0, amount: (Number(t.boq_qty) || 0) * (Number(t.rate) || 0), measurements: t.mb || [] }));
         const subtotal = items.reduce((a, i) => a + i.amount, 0);
         const gst = Number(x.gst_pct) || 0;
         const tax = Math.round(subtotal * gst) / 100;
-        await printTransaction({
-          id: 'quote', txn_no: x.quote_no, type: 'Quotation', category: 'Quotation', date: x.date, valid_till: x.valid_till || null,
-          project_id: id, party_id: x.party_id, items, subtotal, tax, gst_pct: gst, amount: subtotal + tax, description: x.note || '', terms: x.terms || '',
-        }, data, 'PDF', { ...DEFAULT_INCLUDE, hsn: false });
+        const q = {
+          id: crypto.randomUUID(), quote_no: x.quote_no, date: x.date, party_id: x.party_id, gst_pct: gst, valid_till: x.valid_till || null,
+          note: x.note || '', terms: x.terms || '', items, subtotal, tax, amount: subtotal + tax, created_at: new Date().toISOString(),
+        };
         const n = Number(String(x.quote_no).match(/(\d+)\s*$/)?.[1]);
-        await updateRow('projects', id, { quote_count: Math.max(p.quote_count || 0, Number.isFinite(n) ? n : (p.quote_count || 0) + 1), quote_terms: x.terms || '' });
+        await updateRow('projects', id, {
+          quotations: [...(p.quotations || []), q],
+          quote_count: Math.max(p.quote_count || 0, Number.isFinite(n) ? n : (p.quote_count || 0) + 1),
+          quote_terms: x.terms || '',
+        });
+        await downloadQuote(q);
       },
     },
     task: {
@@ -177,13 +190,14 @@ export default function ProjectDetail() {
       {tab === 'subcon' && <SubconTab data={data} projectId={id} />}
 
       {tab === 'boq' && (
+        <>
         <ListTable
           rows={v.tasks}
           defaultSort={{ key: 'start_date', dir: 'asc' }}
           onEdit={(r) => setForm({ kind: 'task', row: r })}
           onDelete={(r) => deleteRow('tasks', r.id)}
           toolbar={<>
-            <button className="btn" disabled={!v.tasks.length} onClick={() => setForm({ kind: 'quote' })} title="Quotation of all BOQ items, to send to the party"><FileText /> Quotation PDF</button>
+            <button className="btn" disabled={!v.tasks.length} onClick={() => setForm({ kind: 'quote' })} title="Quotation of all BOQ items, to send to the party"><FileText /> New quotation</button>
             <button className="btn btn-primary" onClick={() => setForm({ kind: 'task' })}><Plus /> BOQ Item</button>
           </>}
           columns={[
@@ -206,6 +220,26 @@ export default function ProjectDetail() {
             { key: 'billed_value', label: 'Billed Value', type: 'money' },
           ]}
         />
+          {quotations.length > 0 && (
+            <Section title="Quotations" subtitle="Every quotation made from this BOQ, as it was sent. Click one to download it again." flush>
+              <ListTable
+                rows={quotations}
+                defaultSort={{ key: 'date', dir: 'desc' }}
+                onRowClick={downloadQuote}
+                onDelete={deleteQuote}
+                columns={[
+                  { key: 'quote_no', label: 'Quotation no.' },
+                  { key: 'date', label: 'Date', type: 'date' },
+                  { key: 'party', label: 'Party', wrap: true, render: (q) => data.partiesById[q.party_id]?.name || '—' },
+                  { key: 'items', label: 'Items', sortable: false, render: (q) => q.items.length },
+                  { key: 'gst_pct', label: 'GST', render: (q) => (q.gst_pct ? q.gst_pct + '%' : '—') },
+                  { key: 'amount', label: 'Amount', type: 'money' },
+                  { key: 'pdf', label: '', sortable: false, render: (q) => <button type="button" className="btn btn-sm" onClick={(e) => { e.stopPropagation(); downloadQuote(q); }}><Download /> PDF</button> },
+                ]}
+              />
+            </Section>
+          )}
+        </>
       )}
 
       {tab === 'task' && <div className="toolbar-row"><div className="sub-tabs"><button className={'sub-tab' + (taskView === 'tasks' ? ' on' : '')} onClick={() => setTaskView('tasks')}>Tasks</button><button className={'sub-tab' + (taskView === 'dpr' ? ' on' : '')} onClick={() => setTaskView('dpr')}>Daily Progress (DPR)</button></div></div>}
