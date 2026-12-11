@@ -270,7 +270,7 @@ const complianceReports = [
 const miscReports = [
   {
     id: 'project-financial-summary', group: 'misc', title: 'Project Financial Summary',
-    description: 'Per project: sales, expense, margin, money in and out, the balance (in − out), and what is still to receive or pay.',
+    description: 'Per project: sales, expense, margin, money in and out, the cash balance (in − out), and what is still to receive or pay.',
     tables: T,
     build: (d) => d.projects.map((p) => {
       const t = d.transactions.filter((x) => x.project_id === p.id);
@@ -281,10 +281,10 @@ const miscReports = [
     }),
     columns: [col('project', 'Project'), col('status', 'Status', 'status'), col('sales', 'Sales', 'money', { total: true }), col('expense', 'Expense', 'money', { total: true }),
       col('margin', 'Margin', 'money', { total: true, signed: true }), col('margin_pct', 'Margin %', 'percent'), col('money_in', 'Money in', 'money', { total: true }), col('money_out', 'Money out', 'money', { total: true }),
-      col('balance', 'Balance', 'money', { total: true, signed: true }), col('to_receive', 'To receive', 'money', { total: true }), col('to_pay', 'To pay', 'money', { total: true })],
+      col('balance', 'Cash balance', 'money', { total: true, signed: true }), col('to_receive', 'To receive', 'money', { total: true }), col('to_pay', 'To pay', 'money', { total: true })],
     filters: [f.project, f.status], defaultSort: { key: 'sales', dir: 'desc' },
     cards: (rows) => [{ label: 'Sales', value: sum(rows, 'sales'), format: 'money' }, { label: 'Expense', value: sum(rows, 'expense'), format: 'money' },
-      { label: 'Margin', value: sum(rows, 'margin'), format: 'money', signed: true }, { label: 'Cash position', value: sum(rows, 'money_in') - sum(rows, 'money_out'), format: 'money', signed: true }],
+      { label: 'Margin', value: sum(rows, 'margin'), format: 'money', signed: true }, { label: 'Cash balance', value: sum(rows, 'money_in') - sum(rows, 'money_out'), format: 'money', signed: true, note: 'Money in − money out' }],
     charts: (rows) => [{ title: 'Sales vs expense by project', kind: 'pair', format: 'money', legend: ['Sales', 'Expense'], items: groupPair(rows, 'project', 'sales', 'expense') }],
   },
   {
