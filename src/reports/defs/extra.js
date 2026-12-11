@@ -262,6 +262,10 @@ const complianceReports = [
     },
     columns: [col('month', 'Month'), col('output', 'Output GST (sales)', 'money', { total: true }), col('input', 'Input GST (purchase)', 'money', { total: true }), col('payable', 'Net payable', 'money', { total: true, signed: true, invert: true })],
     filters: [f.date], defaultSort: { key: 'month', dir: 'desc' },
+    entries: (d, rows) => {
+      const months = new Set(rows.map((r) => r.month));
+      return d.transactions.filter((t) => [...SALES_TYPES, ...EXPENSE_TYPES].includes(t.type) && (t.tax || 0) > 0 && months.has(t.date.slice(0, 7)));
+    },
     cards: (rows) => [{ label: 'Output GST', value: sum(rows, 'output'), format: 'money' }, { label: 'Input credit', value: sum(rows, 'input'), format: 'money' }, { label: 'Net payable', value: sum(rows, 'payable'), format: 'money', signed: true }],
     charts: (rows) => [{ title: 'Output vs input GST', kind: 'pair', format: 'money', legend: ['Output', 'Input'], items: groupPair([...rows].sort((a, b) => (a.month < b.month ? -1 : 1)), 'month', 'output', 'input', 12) }] },
 ];
@@ -283,6 +287,10 @@ const miscReports = [
       col('margin', 'Margin', 'money', { total: true, signed: true }), col('margin_pct', 'Margin %', 'percent'), col('money_in', 'Money in', 'money', { total: true }), col('money_out', 'Money out', 'money', { total: true }),
       col('balance', 'Cash balance', 'money', { total: true, signed: true }), col('to_receive', 'To receive', 'money', { total: true }), col('to_pay', 'To pay', 'money', { total: true })],
     filters: [f.project, f.status], defaultSort: { key: 'sales', dir: 'desc' },
+    entries: (d, rows) => {
+      const names = new Set(rows.map((r) => r.project));
+      return d.transactions.filter((t) => t.project_id && names.has(nameOf(d.projectsById, t.project_id)));
+    },
     cards: (rows) => [{ label: 'Sales', value: sum(rows, 'sales'), format: 'money' }, { label: 'Expense', value: sum(rows, 'expense'), format: 'money' },
       { label: 'Margin', value: sum(rows, 'margin'), format: 'money', signed: true }, { label: 'Cash balance', value: sum(rows, 'money_in') - sum(rows, 'money_out'), format: 'money', signed: true, note: 'Money in − money out' }],
     charts: (rows) => [{ title: 'Sales vs expense by project', kind: 'pair', format: 'money', legend: ['Sales', 'Expense'], items: groupPair(rows, 'project', 'sales', 'expense') }],
@@ -359,6 +367,10 @@ const payrollReports = [
       col('advance', 'Advance', 'money', { total: true }), col('payable', 'To pay', 'money', { total: true }), col('status', 'Status', 'status')],
     filters: [{ key: 'worker', label: 'Worker', type: 'select' }, f.status],
     defaultSort: { key: 'payable', dir: 'desc' },
+    entries: (d, rows) => {
+      const names = new Set(rows.map((r) => r.worker));
+      return d.transactions.filter((t) => ['Payment Out', 'Other Expense'].includes(t.type) && !(t.type === 'Payment Out' && t.bill_id) && names.has(nameOf(d.partiesById, t.party_id)));
+    },
     cards: (rows) => [{ label: 'Wages earned', value: sum(rows, 'earned'), format: 'money' }, { label: 'Paid', value: sum(rows, 'paid'), format: 'money' },
       { label: 'Advance with workers', value: sum(rows, 'advance'), format: 'money' }, { label: 'Wages to pay', value: sum(rows, 'payable'), format: 'money', tone: 'negative' }],
     charts: (rows) => [{ title: 'Earned vs paid', kind: 'pair', format: 'money', legend: ['Earned', 'Paid'], items: groupPair(rows, 'worker', 'earned', 'paid') }],

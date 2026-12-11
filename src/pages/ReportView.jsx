@@ -10,6 +10,7 @@ import { Chart } from '../components/Charts.jsx';
 import { KpiCards } from '../components/Cells.jsx';
 import DataTable from '../components/DataTable.jsx';
 import { exportExcel, exportCSV, exportPDF } from '../utils/export.js';
+import { ENTRY_COLUMNS, entryRows } from '../reports/entries.js';
 import { date as fmtDate, todayISO } from '../utils/format.js';
 import { useClickOutside } from '../utils/theme.js';
 
@@ -45,10 +46,11 @@ function Report({ def }) {
   const [filters, setFilters] = useState(() => ({ ...emptyFilterState(def), ...(saved?.filters || {}) }));
   const [search, setSearch] = useState(saved?.search || '');
   const [view, setView] = useState(def.summary ? 'summary' : 'details');
-  const [sorts, setSorts] = useState({ details: def.defaultSort || null, summary: def.summary?.defaultSort || null });
+  const [sorts, setSorts] = useState({ details: def.defaultSort || null, summary: def.summary?.defaultSort || null, entries: { key: 'date', dir: 'desc' } });
   const [hidden, setHidden] = useState(() => ({
     details: def.columns.filter((c) => c.hidden).map((c) => c.key),
     summary: (def.summary?.columns || []).filter((c) => c.hidden).map((c) => c.key),
+    entries: ENTRY_COLUMNS.filter((c) => c.hidden).map((c) => c.key),
   }));
   const [page, setPage] = useState(0);
   const [moreFilters, setMoreFilters] = useState(false);
@@ -72,23 +74,34 @@ function Report({ def }) {
 
   // The added Note column only shows when at least one row has a note.
   const noteKeys = useMemo(() => new Set(def.columns.filter((c) => c.autoNote && baseRows.some((r) => r[c.key])).map((c) => c.key)), [def, baseRows]);
-  const allColumns = view === 'summary' ? def.summary.columns : def.columns.filter((c) => !c.autoNote || noteKeys.has(c.key));
+  // Reports that add entries together can also list the entries behind the rows on screen.
+  const entries = useMemo(() => (def.entries && data ? entryRows(data, def.entries(data, filtered)) : null), [def, data, filtered]);
+  const allColumns = view === 'summary' ? def.summary.columns : view === 'entries' ? ENTRY_COLUMNS : def.columns.filter((c) => !c.autoNote || noteKeys.has(c.key));
   const columns = allColumns.filter((c) => !hidden[view].includes(c.key));
   const sort = sorts[view];
 
   const tableRows = useMemo(() => {
+    if (view === 'entries') return sortRows(entries || [], sort, ENTRY_COLUMNS);
     if (view !== 'summary') return sortRows(filtered, sort, def.columns);
     const s = def.summary;
     const rows = summarize(filtered, s.group, s.fields, filtered);
     if (s.order && (!sort || sort === s.defaultSort)) return [...rows].sort(s.order);
     return sortRows(rows, sort, s.columns);
-  }, [view, filtered, sort, def]);
+  }, [view, filtered, sort, def, entries]);
 
   const totals = useMemo(() => calcTotals(tableRows, columns), [tableRows, columns]);
 
   // Reports with a summary view export both tables together: the summary, then every entry behind it
   // (for the filters chosen, e.g. one material), whichever view is on screen.
   const both = useMemo(() => {
+    if (entries) {
+      // The report table, then every entry behind it.
+      const rcols = def.columns.filter((c) => (!c.autoNote || noteKeys.has(c.key)) && !hidden.details.includes(c.key));
+      const rrows = sortRows(filtered, sorts.details, def.columns);
+      const ecols = ENTRY_COLUMNS.filter((c) => !hidden.entries.includes(c.key));
+      const erows = sortRows(entries, sorts.entries, ENTRY_COLUMNS);
+      return [{ title: def.title, rows: rrows, columns: rcols, totals: calcTotals(rrows, rcols) }, { title: 'All entries', rows: erows, columns: ecols, totals: calcTotals(erows, ecols) }];
+    }
     if (!def.summary) return null;
     const s = def.summary;
     const ss = sorts.summary;
@@ -97,9 +110,9 @@ function Report({ def }) {
     const scols = s.columns.filter((c) => !hidden.summary.includes(c.key));
     const dcols = def.columns.filter((c) => (!c.autoNote || noteKeys.has(c.key)) && !hidden.details.includes(c.key));
     const drows = sortRows(filtered, sorts.details, def.columns);
-    const entries = { title: 'All entries', rows: drows, columns: dcols, totals: calcTotals(drows, dcols) };
-    return includeSummary ? [{ title: `Summary · ${s.label}`, rows: srows, columns: scols, totals: calcTotals(srows, scols) }, entries] : [entries];
-  }, [def, filtered, sorts, hidden, noteKeys, includeSummary]);
+    const all = { title: 'All entries', rows: drows, columns: dcols, totals: calcTotals(drows, dcols) };
+    return includeSummary ? [{ title: `Summary · ${s.label}`, rows: srows, columns: scols, totals: calcTotals(srows, scols) }, all] : [all];
+  }, [def, filtered, sorts, hidden, noteKeys, includeSummary, entries]);
   const pageCount = Math.max(1, Math.ceil(tableRows.length / PAGE));
   const pageRows = tableRows.slice(page * PAGE, page * PAGE + PAGE);
 
@@ -227,6 +240,12 @@ function Report({ def }) {
 
       <div className="card table-card">
         <div className="table-toolbar">
+          {entries && (
+            <div className="segmented">
+              <button className={view === 'details' ? 'on' : ''} onClick={() => { setView('details'); setPage(0); }}><LayoutList /> Report</button>
+              <button className={view === 'entries' ? 'on' : ''} onClick={() => { setView('entries'); setPage(0); }}><Table2 /> All entries ({entries.length})</button>
+            </div>
+          )}
           {def.summary && (
             <div className="segmented">
               <button className={view === 'summary' ? 'on' : ''} onClick={() => { setView('summary'); setPage(0); }}><LayoutList /> {def.summary.label}</button>

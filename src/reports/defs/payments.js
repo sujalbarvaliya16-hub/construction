@@ -184,6 +184,11 @@ export const paymentReports = [
     ],
     filters: [{ key: 'date', label: 'Invoice date', type: 'date' }, { key: 'project', label: 'Project', type: 'select' }, { key: 'party', label: 'Client', type: 'select' }, { key: 'aging', label: 'Age', type: 'select' }],
     defaultSort: { key: 'days_due', dir: 'desc' },
+    // The invoices on screen and every payment received from the same client on the same project.
+    entries: (d, rows) => {
+      const keys = new Set(rows.map((r) => r.project + '|' + r.party));
+      return d.transactions.filter((t) => [...SALES_TYPES, 'Payment In', 'Credit Note'].includes(t.type) && keys.has(nameOf(d.projectsById, t.project_id) + '|' + nameOf(d.partiesById, t.party_id)));
+    },
     cards: (rows) => {
       const over = rows.filter((r) => r.days_due > 30);
       return [
