@@ -20,6 +20,7 @@ export async function downloadPDF(docHtml, filename) {
   const prevCursor = document.body.style.cursor;
   document.body.style.cursor = 'progress';
   const frame = document.createElement('iframe');
+  progress('Making PDF…');
   try {
     const [{ jsPDF }, { default: html2canvas }] = await Promise.all([import('jspdf'), import('html2canvas')]);
     const pg = pageSetup(docHtml);
@@ -53,7 +54,9 @@ export async function downloadPDF(docHtml, filename) {
       return { ...box(t), head: head ? box(head) : null };
     });
 
-    const canvas = await html2canvas(body, { scale: SCALE, backgroundColor: '#ffffff', useCORS: true, logging: false, windowWidth: widthPx, width: widthPx, height: total });
+    // Each page is drawn on its own (a phone cannot hold one picture of a long report).
+    const shot = (y0, h0) => html2canvas(body, { scale: SCALE, backgroundColor: '#ffffff', useCORS: true, logging: false, windowWidth: widthPx, windowHeight: total, width: widthPx, x: 0, y: y0, height: Math.ceil(h0), scrollX: 0, scrollY: 0 });
+    const headShots = new Map();
 
     const pdf = new jsPDF({ orientation: pg.landscape ? 'landscape' : 'portrait', unit: 'mm', format: 'a4', compress: true });
     const mmPerPx = (pg.w - 2 * pg.mx) / widthPx;
@@ -71,25 +74,83 @@ export async function downloadPDF(docHtml, filename) {
         if (fit.length) end = fit[fit.length - 1];
       }
       const sliceH = end - y;
+      progress(`Making PDF… page ${pdf.getNumberOfPages() + (first ? 0 : 1)}`);
+      if (t && !headShots.has(t)) headShots.set(t, await shot(t.head.top, headH));
+      const part = await shot(y, sliceH);
       const pc = document.createElement('canvas');
-      pc.width = canvas.width;
+      pc.width = part.width;
       pc.height = Math.ceil((headH + sliceH) * SCALE);
       const ctx = pc.getContext('2d');
       ctx.fillStyle = '#fff';
       ctx.fillRect(0, 0, pc.width, pc.height);
-      if (t) ctx.drawImage(canvas, 0, t.head.top * SCALE, canvas.width, headH * SCALE, 0, 0, canvas.width, headH * SCALE);
-      ctx.drawImage(canvas, 0, y * SCALE, canvas.width, sliceH * SCALE, 0, headH * SCALE, canvas.width, sliceH * SCALE);
+      if (t) ctx.drawImage(headShots.get(t), 0, 0);
+      ctx.drawImage(part, 0, Math.round(headH * SCALE));
       if (!first) pdf.addPage();
-      pdf.addImage(pc.toDataURL('image/jpeg', 0.92), 'JPEG', pg.mx, pg.my, pg.w - 2 * pg.mx, (headH + sliceH) * mmPerPx);
+      pdf.addImage(pc.toDataURL('image/jpeg', 0.9), 'JPEG', pg.mx, pg.my, pg.w - 2 * pg.mx, (headH + sliceH) * mmPerPx);
+      part.width = part.height = pc.width = pc.height = 0; // free the memory on phones
       first = false;
       y = end;
     }
-    pdf.save(filename);
+    if (isPhone()) readyBar(pdf.output('blob'), filename);
+    else { pdf.save(filename); progress(null); }
   } catch (e) {
     console.error(e);
+    progress(null);
     alert('Could not make the PDF: ' + (e?.message || e));
   } finally {
     frame.remove();
     document.body.style.cursor = prevCursor;
   }
+}
+
+// ---- the small bar at the bottom of the screen ----
+const isPhone = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+
+function bar() {
+  let el = document.getElementById('pdf-bar');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'pdf-bar';
+    el.setAttribute('role', 'status');
+    el.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2000;background:#1e1b2e;color:#fff;border-radius:12px;padding:10px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;box-shadow:0 8px 24px rgba(0,0,0,.25);font:13px/1.3 Poppins,Arial,sans-serif;max-width:calc(100vw - 24px)';
+    document.body.appendChild(el);
+  }
+  return el;
+}
+
+function progress(text) {
+  const old = document.getElementById('pdf-bar');
+  if (!text) { old?.remove(); return; }
+  const el = bar();
+  el.replaceChildren(Object.assign(document.createElement('span'), { textContent: text }));
+}
+
+// On a phone the download has to come from a tap, so the finished PDF waits here for one.
+function readyBar(blob, filename) {
+  const el = bar();
+  const url = URL.createObjectURL(blob);
+  const file = new File([blob], filename, { type: 'application/pdf' });
+  const btn = (label, onClick, primary) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.style.cssText = `border:0;border-radius:8px;padding:8px 12px;font:inherit;font-weight:600;cursor:pointer;${primary ? 'background:#6d4aff;color:#fff' : 'background:#fff;color:#1e1b2e'}`;
+    b.onclick = onClick;
+    return b;
+  };
+  const close = () => { el.remove(); setTimeout(() => URL.revokeObjectURL(url), 60_000); };
+  const download = () => {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  };
+  const parts = [Object.assign(document.createElement('span'), { textContent: 'PDF ready' }), btn('Download', download, true)];
+  if (navigator.canShare?.({ files: [file] })) {
+    parts.push(btn('Share', () => navigator.share({ files: [file], title: filename }).catch(() => {})));
+  }
+  parts.push(btn('Open', () => window.open(url, '_blank')), btn('✕', close));
+  el.replaceChildren(...parts);
 }
