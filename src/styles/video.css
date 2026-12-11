@@ -437,3 +437,10 @@ td .mb-added + .mb-added { display: flex; margin-top: 2px; }
 .login-link { display: block; margin: 14px auto 0; background: none; border: 0; color: #4361ee; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; padding: 4px; }
 .login-link:hover { text-decoration: underline; }
 .login-form .login-pw + label { margin-top: 14px; }
+
+/* Project dashboard → Financial: expense breakdown tiles */
+.exp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-top:12px}
+.exp-cell{border:1px solid var(--line,#e8e6f3);border-radius:10px;padding:10px 12px}
+.exp-cell .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted,#6b6880)}
+.exp-cell .val{font-size:18px;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums}
+.exp-cell .sub{font-size:12px;color:var(--muted,#6b6880);margin-top:2px}

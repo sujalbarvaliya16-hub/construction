@@ -3,14 +3,35 @@ import { Wallet, TrendingUp, Receipt, ArrowDownLeft, ArrowUpRight, Landmark, Che
 import { Modal } from './ui.jsx';
 import { Chart } from './Charts.jsx';
 import { moneySummary, projectProgress } from '../data/domain.js';
-import { byMonth } from '../reports/engine.js';
+import { byMonth, sum } from '../reports/engine.js';
+import { companyExpenseRows, EXP_TYPE_CARDS } from '../reports/defs/expense.js';
+import { useNavigate } from 'react-router-dom';
 import { money, date, todayISO } from '../utils/format.js';
 
 // Project "Dashboard" tab with the Operational / Financial switch.
 export default function ProjectDashboard({ data, project }) {
   const [view, setView] = useState('operational');
   const [cashOpen, setCashOpen] = useState(false);
+  const navigate = useNavigate();
   const id = project.id;
+  // Expense breakdown, the same figures as the Company Expense Report for this project.
+  const exp = companyExpenseRows(data).filter((r) => r.project === project.name);
+  const ofType = (type) => exp.filter((r) => r.txn_type === type);
+  const salary = (data.attendance || []).filter((a) => a.project_id === id).reduce((a, x) => a + (x.wage || 0), 0);
+  const expCards = [
+    ['Total amount', sum(exp, 'total'), `${exp.length} expenses`],
+    ['Total deduction', sum(exp, 'deduction'), ''],
+    ['Total retention', sum(exp, 'retention'), ''],
+    ['Net amount', sum(exp, 'amount'), 'Total − deduction − retention'],
+    ['Paid', sum(exp, 'paid'), ''],
+    ['Unpaid', sum(exp, 'balance'), `${exp.filter((r) => r.balance > 0).length} expenses`],
+    ...EXP_TYPE_CARDS.map((type) => [type, Math.abs(sum(ofType(type), 'total')), `${ofType(type).length} expenses`]),
+    ['Salary expense', salary, 'Wages from attendance (not in total)'],
+  ];
+  const openExpenseReport = () => {
+    sessionStorage.setItem('bl.report.company-expense', JSON.stringify({ filters: { project: [project.name] }, search: '' }));
+    navigate('/reports/company-expense');
+  };
   const tasks = data.tasks.filter((t) => t.project_id === id);
   const progress = projectProgress(data.tasks, id);
   const m = moneySummary(data.transactions, id);
@@ -90,6 +111,21 @@ export default function ProjectDashboard({ data, project }) {
                 <div className={'ico ' + c.tone}><c.icon /></div>
               </div>
             ))}
+          </div>
+          <div className="card" style={{ padding: 16, marginTop: 16 }}>
+            <div className="row-between">
+              <b>Expense breakdown</b>
+              <button className="btn btn-sm" onClick={openExpenseReport}>All expenses <ChevronRight size={14} /></button>
+            </div>
+            <div className="exp-grid">
+              {expCards.map(([l, v, n]) => (
+                <div key={l} className="exp-cell">
+                  <div className="lbl">{l}</div>
+                  <div className="val">{money(v)}</div>
+                  {n && <div className="sub">{n}</div>}
+                </div>
+              ))}
+            </div>
           </div>
           <div className="card" style={{ padding: 16, marginTop: 16 }}>
             <b>BOQ vs Work Done vs Invoiced</b>

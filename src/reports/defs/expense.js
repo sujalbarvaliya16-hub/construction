@@ -13,6 +13,35 @@ function expenseRows(d) {
     }));
 }
 
+// Company Expense Report, laid out like Onsite's: every bill and expense (a material return counts
+// against it), with base, tax, discount, charges, total, deduction, retention, net, paid and unpaid.
+const RETURN_TYPES = ['Material Return', 'Debit Note'];
+const CLIENT_TYPES = ['Client', 'Investor'];
+function companyExpenseRows(d) {
+  const payments = {};
+  d.transactions.forEach((t) => { if (t.type === 'Payment Out' && t.bill_id) payments[t.bill_id] = (payments[t.bill_id] || 0) + 1; });
+  return d.transactions
+    .filter((t) => EXPENSE_TYPES.includes(t.type) || t.type === 'Material Return' || (t.type === 'Debit Note' && !CLIENT_TYPES.includes(d.partiesById[t.party_id]?.type)))
+    .map((t) => {
+      const sign = RETURN_TYPES.includes(t.type) ? -1 : 1;
+      const deduction = t.deduction || 0, retention = t.retention || 0, net = t.amount || 0;
+      const paid = Math.min(net, t.settled_amount || 0);
+      return {
+        ...txnBase(t, d),
+        txn_type: t.type === 'Sub Con Bill' ? 'Subcon Expense' : t.type,
+        subtotal: sign * (t.subtotal ?? net), tax: sign * (t.tax || 0), discount: sign * (t.discount || 0), charges: sign * (t.additional_charges || 0),
+        total: sign * (net + deduction + retention), deduction: sign * deduction, retention: sign * retention, amount: sign * net,
+        paid: sign * paid, balance: sign * Math.max(0, net - paid),
+        settled_by: paid > 0 ? (payments[t.id] ? 'Project Payment' : 'Paid at entry') : '—',
+        pan: d.partiesById[t.party_id]?.pan || '',
+        attachments: (t.attachments || t.files || []).length || '',
+      };
+    });
+}
+const EXP_TYPE_CARDS = ['Material Purchase', 'Subcon Expense', 'Other Expense', 'Equipment Expense', 'Material Return', 'Debit Note'];
+
+export { companyExpenseRows, EXP_TYPE_CARDS };
+
 const expFilters = [
   { key: 'date', label: 'Bill date', type: 'date' },
   { key: 'project', label: 'Project', type: 'select' },
@@ -28,27 +57,39 @@ export const expenseReports = [
     id: 'company-expense',
     group: 'expense',
     title: 'Company Expense Report',
-    description: 'All bills: material, sub-contractor, equipment and other expenses.',
+    description: 'Every expense: material, sub-contractor, equipment and other, less material returns, with deductions, retention, paid and unpaid.',
     tables: TXN_TABLES,
-    build: expenseRows,
+    build: companyExpenseRows,
     columns: [
-      col('date', 'Date', 'date'), col('txn_no', 'Bill no.'), col('txn_type', 'Type'), col('project', 'Project'), col('party', 'Vendor'),
-      col('cost_code', 'Cost code'), col('description', 'Description'), col('subtotal', 'Subtotal', 'money', { total: true, hidden: true }),
-      col('tax', 'GST', 'money', { total: true, hidden: true }), col('amount', 'Bill total', 'money', { total: true }),
-      col('paid', 'Paid', 'money', { total: true }), col('balance', 'Unpaid', 'money', { total: true }), col('status', 'Status', 'status'),
-      col('created_by', 'Created by', 'text', { hidden: true }),
+      col('date', 'Txn date', 'date'), col('txn_no', 'Txn no.'), col('attachments', 'Attachments', 'number', { hidden: true }), col('txn_type', 'Txn type'),
+      col('project', 'Project name'), col('description', 'Description'), col('party', 'Party name'), col('status', 'Txn status', 'status'),
+      col('subtotal', 'Base amount', 'money', { total: true }), col('tax', 'Tax amount', 'money', { total: true }), col('discount', 'Bill discount', 'money', { total: true }),
+      col('charges', 'Additional charges', 'money', { total: true }), col('total', 'Total amount', 'money', { total: true }), col('deduction', 'Total deduction', 'money', { total: true }),
+      col('retention', 'Total retention', 'money', { total: true }), col('amount', 'Net amount', 'money', { total: true }), col('paid', 'Paid amount', 'money', { total: true }),
+      col('balance', 'Unpaid amount', 'money', { total: true }), col('settled_by', 'Settlement by'), col('payment_method', 'Payment mode'), col('cost_code', 'Cost code'),
+      col('sub_cost_code', 'Sub cost code', 'text', { hidden: true }), col('reference_no', 'Reference no.'), col('created_by', 'Creator name'),
+      col('created_date', 'Created date', 'date'), col('pan', 'Party PAN number', 'text', { hidden: true }),
     ],
     filters: expFilters,
     defaultSort: { key: 'date', dir: 'desc' },
-    cards: (rows) => [
-      { label: 'Total expense', value: sum(rows, 'amount'), format: 'money', note: `${rows.length} bills` },
-      { label: 'Paid', value: sum(rows, 'paid'), format: 'money', tone: 'positive' },
-      { label: 'Unpaid', value: sum(rows, 'balance'), format: 'money', tone: 'negative', note: `${rows.filter((r) => r.balance > 0).length} bills` },
-      { label: 'GST paid', value: sum(rows, 'tax'), format: 'money' },
-    ],
+    cards: (rows) => {
+      const n = `${rows.length} expenses`;
+      const of = (type) => rows.filter((r) => r.txn_type === type);
+      return [
+        { label: 'Total amount', value: sum(rows, 'total'), format: 'money', note: n },
+        { label: 'Total deduction', value: sum(rows, 'deduction'), format: 'money', note: n },
+        { label: 'Total retention', value: sum(rows, 'retention'), format: 'money', note: n },
+        { label: 'Net amount', value: sum(rows, 'amount'), format: 'money', note: n },
+        { label: 'Paid', value: sum(rows, 'paid'), format: 'money', tone: 'positive' },
+        { label: 'Unpaid', value: sum(rows, 'balance'), format: 'money', tone: 'negative', note: `${rows.filter((r) => r.balance > 0).length} expenses` },
+        ...EXP_TYPE_CARDS.map((type) => ({ label: type, value: Math.abs(sum(of(type), 'total')), format: 'money', note: `${of(type).length} expenses` })),
+      ];
+    },
     charts: (rows) => [
-      { title: 'Expense by type', kind: 'bars', format: 'money', items: groupSum(rows, 'txn_type', 'amount') },
-      { title: 'Expense by month', kind: 'columns', format: 'money', items: byMonth(rows, 'date', 'amount') },
+      { title: 'Trend · monthly total amount', kind: 'columns', format: 'money', items: byMonth(rows, 'date', 'total') },
+      { title: 'By project', kind: 'bars', format: 'money', items: groupSum(rows, 'project', 'total') },
+      { title: 'By cost code', kind: 'bars', format: 'money', items: groupSum(rows.map((r) => ({ ...r, cost_code: r.cost_code || 'Unassigned' })), 'cost_code', 'total') },
+      { title: 'By expense type', kind: 'bars', format: 'money', items: groupSum(rows, 'txn_type', 'total') },
     ],
   },
   {
