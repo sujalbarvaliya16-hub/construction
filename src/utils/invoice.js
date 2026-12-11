@@ -99,13 +99,14 @@ function html(txn, data, format, inc) {
 
   const toParty = txn.to_party_id && data.partiesById[txn.to_party_id];
   const addr = (p) => [p.address, p.phone && 'Ph: ' + p.phone, p.gstin && 'GSTIN: ' + p.gstin].filter(Boolean).map(esc).join('<br>');
-  const billTo = inc.billing ? `<div><h4>${txn.category === 'Sales' ? 'Bill To' : txn.category === 'Payment' ? (txn.type === 'Payment In' ? 'Received From' : 'Paid To') : 'Party'}</h4><b>${esc(party.name || '—')}</b><br>${addr(party)}</div>` : '';
-  const shipTo = inc.shipping && project.name ? `<div><h4>${txn.category === 'Sales' ? 'Ship To / Site' : 'Project'}</h4><b>${esc(project.name)}</b><br>${esc(project.location || '')}</div>` : '';
+  const billTo = inc.billing ? `<div><h4>${txn.category === 'Sales' ? 'Bill To' : txn.category === 'Quotation' ? 'Quotation For' : txn.category === 'Payment' ? (txn.type === 'Payment In' ? 'Received From' : 'Paid To') : 'Party'}</h4><b>${esc(party.name || '—')}</b><br>${addr(party)}</div>` : '';
+  const shipTo = inc.shipping && project.name ? `<div><h4>${txn.category === 'Sales' ? 'Ship To / Site' : txn.category === 'Quotation' ? 'Site' : 'Project'}</h4><b>${esc(project.name)}</b><br>${esc(project.location || '')}</div>` : '';
   const second = toParty ? `<div><h4>${txn.type === 'Journal Entry' ? 'Credit Party' : 'Paid To'}</h4><b>${esc(toParty.name)}</b><br>${addr(toParty)}</div>` : '';
   const due = txn.category === 'Sales' ? addDays(txn.date, 15) : null;
 
   const meta = [
-    [`${m.title.includes('Invoice') ? 'Invoice' : 'Document'} No:`, txn.txn_no],
+    [`${txn.type === 'Quotation' ? 'Quotation' : m.title.includes('Invoice') ? 'Invoice' : 'Document'} No:`, txn.txn_no],
+    txn.valid_till && ['Valid Till:', d(txn.valid_till)],
     ['Date:', d(txn.date)],
     due && format !== 'Proforma' && ['Due Date:', d(due)],
     txn.type === 'Sales Invoice' && ['BOQ No:', project.code],
@@ -160,7 +161,7 @@ function html(txn, data, format, inc) {
   <div class="words"><b>Total in words</b>${amountInWords(txn.amount)}</div>
   ${txn.description ? `<div class="note"><b>Note:</b> ${esc(txn.description)}</div>` : ''}
   <div class="foot">
-    <div>${txn.terms ? `<h4>Terms &amp; Conditions</h4>${esc(txn.terms)}<br><br>` : ''}${txn.category === 'Sales' && bankText(company, data) ? `<h4>Bank Details</h4>${bankText(company, data)}` : ''}
+    <div>${txn.terms ? `<h4>Terms &amp; Conditions</h4>${esc(txn.terms).replace(/\n/g, '<br>')}<br><br>` : ''}${['Sales', 'Quotation'].includes(txn.category) && bankText(company, data) ? `<h4>Bank Details</h4>${bankText(company, data)}` : ''}
       ${txn.category === 'Expense' && party.account_no ? `<h4>Vendor Bank</h4>${esc(party.bank_name || '')} · A/c ${esc(party.account_no)} · IFSC ${esc(party.ifsc || '')}` : ''}</div>
     <div class="sign">For ${esc(company.name)}${company.signature ? `<br><img class="sig" src="${company.signature}" alt="">` : ''}<div>Authorised Signatory</div></div>
   </div>

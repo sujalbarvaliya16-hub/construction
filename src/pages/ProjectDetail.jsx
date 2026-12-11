@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Plus, Pencil } from 'lucide-react';
+import { Plus, Pencil, FileText, ClipboardList } from 'lucide-react';
 import { useData, useTabParam, nextNumber } from '../data/hooks.js';
 import { createRow, updateRow, deleteRow } from '../data/db.js';
 import { moneySummary, projectProgress, stockByMaterial, materialMoves, TASK_STATUSES, UNITS, partyStatus } from '../data/domain.js';
@@ -18,6 +18,8 @@ import { ledgerRows, balanceStatus, nameOf } from '../reports/common.js';
 import { money, date, todayISO } from '../utils/format.js';
 import { CORE } from './Dashboard.jsx';
 import { projectFields } from './Projects.jsx';
+import MeasurementBook from '../components/MeasurementBook.jsx';
+import { printTransaction, DEFAULT_INCLUDE } from '../utils/invoice.js';
 
 const TABLES = [...CORE, 'tasks', 'progress_entries', 'materials', 'material_requests', 'material_receipts', 'material_usage', 'attendance', 'payment_requests'];
 
@@ -30,6 +32,7 @@ export default function ProjectDetail() {
   const [taskView, setTaskView] = useState('tasks');
   const [partyType, setPartyType] = useState('');
   const [form, setForm] = useState(null); // { kind, row }
+  const [boqMb, setBoqMb] = useState(null); // BOQ item whose Measurement Book is open
   const [openParty, setOpenParty] = useState(null); // party row shown in the detail drawer
   const [newEntry, setNewEntry] = useState(false);
   const partiesOnScreen = useRef({ rows: null, q: '' }); // party list after search and sort, for the export
@@ -69,6 +72,37 @@ export default function ProjectDetail() {
 
   const forms = {
     project: { title: 'Edit project', fields: projectFields(data), save: (x) => updateRow('projects', id, { ...x, budget: Number(x.budget) || 0 }), remove: async () => { await deleteRow('projects', id); history.back(); } },
+    // Quotation PDF of the whole BOQ, to send to the party. Each item's measurements print under it.
+    quote: {
+      title: 'Quotation PDF',
+      subtitle: `All ${v.tasks.length} BOQ items, with their measurements`,
+      submitLabel: 'Download PDF',
+      fields: [
+        { key: 'quote_no', label: 'Quotation no.', required: true, half: true },
+        { key: 'date', label: 'Date', type: 'date', required: true, half: true },
+        { key: 'party_id', label: 'Quotation for (party)', type: 'select', options: data.parties.map((x) => ({ value: x.id, label: `${x.name}${x.type ? ' · ' + x.type : ''}` })), required: true },
+        { key: 'gst_pct', label: 'GST', type: 'select', options: ['0', '5', '12', '18', '28'].map((g) => ({ value: g, label: g === '0' ? 'No GST' : g + '%' })), half: true },
+        { key: 'valid_till', label: 'Valid till', type: 'date', half: true },
+        { key: 'note', label: 'Note', type: 'textarea' },
+        { key: 'terms', label: 'Terms & conditions', type: 'textarea' },
+      ],
+      initial: {
+        quote_no: `QTN-${(p.quote_count || 0) + 1}`, date: todayISO(), party_id: p.client_id || '', gst_pct: '0',
+        terms: p.quote_terms || '1. Rates are as per the measurements shown.\n2. Material and labour included unless written otherwise.\n3. Payment as per running bills.',
+      },
+      save: async (x) => {
+        const items = v.tasks.map((t) => ({ name: t.name, unit: t.unit, qty: Number(t.boq_qty) || 0, rate: Number(t.rate) || 0, amount: (Number(t.boq_qty) || 0) * (Number(t.rate) || 0), measurements: t.mb || [] }));
+        const subtotal = items.reduce((a, i) => a + i.amount, 0);
+        const gst = Number(x.gst_pct) || 0;
+        const tax = Math.round(subtotal * gst) / 100;
+        await printTransaction({
+          id: 'quote', txn_no: x.quote_no, type: 'Quotation', category: 'Quotation', date: x.date, valid_till: x.valid_till || null,
+          project_id: id, party_id: x.party_id, items, subtotal, tax, gst_pct: gst, amount: subtotal + tax, description: x.note || '', terms: x.terms || '',
+        }, data, 'PDF', { ...DEFAULT_INCLUDE, hsn: false });
+        const n = Number(String(x.quote_no).match(/(\d+)\s*$/)?.[1]);
+        await updateRow('projects', id, { quote_count: Math.max(p.quote_count || 0, Number.isFinite(n) ? n : (p.quote_count || 0) + 1), quote_terms: x.terms || '' });
+      },
+    },
     task: {
       title: form?.row ? 'Edit task' : 'New BOQ task',
       fields: [
@@ -148,11 +182,22 @@ export default function ProjectDetail() {
           defaultSort={{ key: 'start_date', dir: 'asc' }}
           onEdit={(r) => setForm({ kind: 'task', row: r })}
           onDelete={(r) => deleteRow('tasks', r.id)}
-          toolbar={<button className="btn btn-primary" onClick={() => setForm({ kind: 'task' })}><Plus /> BOQ Item</button>}
+          toolbar={<>
+            <button className="btn" disabled={!v.tasks.length} onClick={() => setForm({ kind: 'quote' })} title="Quotation of all BOQ items, to send to the party"><FileText /> Quotation PDF</button>
+            <button className="btn btn-primary" onClick={() => setForm({ kind: 'task' })}><Plus /> BOQ Item</button>
+          </>}
           columns={[
             { key: 'sno', label: 'S.No.', sortable: false, render: (r) => v.tasks.indexOf(r) + 1 },
             { key: 'name', label: 'Item', wrap: true },
             { key: 'unit', label: 'Unit' },
+            {
+              key: 'mb', label: 'Measurement', sortable: false,
+              render: (r) => (
+                <button type="button" className={r.mb?.length ? 'mb-added' : 'link-btn'} title={r.mb?.length ? 'See or change the measurement' : 'Add a measurement (Nos × L × W × H)'} onClick={(e) => { e.stopPropagation(); setBoqMb(r); }}>
+                  {r.mb?.length ? <>{r.mb.length} Added <ClipboardList size={14} /></> : '+ Add'}
+                </button>
+              ),
+            },
             { key: 'boq_qty', label: 'BOQ Qty', type: 'number' },
             { key: 'rate', label: 'Rate', type: 'money' },
             { key: 'boq_value', label: 'BOQ Value', type: 'money' },
@@ -356,11 +401,20 @@ export default function ProjectDetail() {
         );
       })()}
 
+      <MeasurementBook open={!!boqMb} title={boqMb ? `${boqMb.name} · BOQ` : ''} unit={boqMb?.unit} rows={boqMb?.mb} date={boqMb?.mb_date}
+        onClose={() => setBoqMb(null)}
+        onSave={async (rows, total, day) => {
+          // The measured total becomes the BOQ quantity (kept as it was when every row is removed).
+          await updateRow('tasks', boqMb.id, { mb: rows, mb_date: day, ...(rows.length ? { boq_qty: total } : {}) });
+          setBoqMb(null);
+        }} />
+
       {f && (
         <FormDrawer
           open
           title={f.title}
           subtitle={f.subtitle}
+          submitLabel={f.submitLabel}
           fields={f.fields}
           initial={f.initial || (form.kind === 'project' ? p : {})}
           onClose={() => setForm(null)}
