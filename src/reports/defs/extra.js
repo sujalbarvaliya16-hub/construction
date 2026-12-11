@@ -127,11 +127,11 @@ const advanceReports = [
       fields: (g) => {
         const balance = sum(g, 'balance');
         return {
-          party: g[0].party, party_type: g[0].party_type, projects: g.length, bills: sum(g, 'bills'), billed: sum(g, 'billed'), due: sum(g, 'due'),
+          party: g[0].party, party_type: g[0].party_type, projects: [...new Set(g.map((r) => r.project))].join(', '), bills: sum(g, 'bills'), billed: sum(g, 'billed'), due: sum(g, 'due'),
           advance_paid: sum(g, 'advance_paid'), advance_received: sum(g, 'advance_received'), balance, status: partyStatus(g[0].party_type, balance),
         };
       },
-      columns: [col('party', 'Party'), col('party_type', 'Type'), col('projects', 'Projects', 'number'), col('bills', 'Bills', 'number'), col('billed', 'Billed', 'money', { total: true }),
+      columns: [col('party', 'Party'), col('party_type', 'Type'), col('projects', 'Project'), col('bills', 'Bills', 'number'), col('billed', 'Billed', 'money', { total: true }),
         col('due', 'Open bills due', 'money', { total: true }), col('advance_paid', 'Advance paid', 'money', { total: true }), col('advance_received', 'Advance received', 'money', { total: true }),
         col('balance', 'Net balance', 'money', { total: true, signed: true }), col('status', 'Status', 'status')],
       defaultSort: { key: 'due', dir: 'desc' },

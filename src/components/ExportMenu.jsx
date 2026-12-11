@@ -50,7 +50,7 @@ export default function ExportMenu({ build, className = 'icon-box', label }) {
         <div ref={pop} className="popover export-pop" role="menu"
           style={{ position: 'fixed', zIndex: 1000, top: pos?.top ?? -9999, left: pos?.left ?? -9999, right: 'auto', visibility: pos ? 'visible' : 'hidden' }}>
           <button type="button" className="menu-item" onClick={() => run(exportPDF)}>
-            <FileText /><span>PDF<small>Opens the print window — choose “Save as PDF”</small></span>
+            <FileText /><span>PDF<small>Downloads a .pdf file</small></span>
           </button>
           <button type="button" className="menu-item" onClick={() => run(exportCSV)}>
             <Table2 /><span>CSV<small>For Excel, Google Sheets and other tools</small></span>

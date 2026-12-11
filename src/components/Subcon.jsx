@@ -132,7 +132,7 @@ function WorkOrderView({ wo, data, onBack, onEdit }) {
         <div className="inline-form">
           {wo.status !== 'Approved' && <button className="btn" onClick={() => updateRow('work_orders', wo.id, { status: 'Approved' })}><Check /> Approve</button>}
           <button className="btn" onClick={() => setRequest(true)}><HandCoins /> Payment request</button>
-          <button className="btn" onClick={printWO} title="Print / save work order as PDF"><Printer /></button>
+          <button className="btn" onClick={printWO} title="Download work order PDF"><Printer /></button>
           <button className="btn" onClick={onEdit}><Pencil /> Edit</button>
           <button className="btn btn-danger-ghost" onClick={remove} aria-label="Delete work order"><Trash2 /></button>
           <button className="btn btn-primary" onClick={() => setBilling(true)} disabled={wo.status !== 'Approved'} title={wo.status !== 'Approved' ? 'Approve the work order first' : ''}><FileText /> New bill</button>

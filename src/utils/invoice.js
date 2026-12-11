@@ -1,5 +1,6 @@
 // Printable documents for one transaction: Invoice, Proforma, RA Bill, bills and payment vouchers.
-// PDF = the browser's print dialog → "Save as PDF". Excel uses SheetJS.
+import { downloadPDF, pdfName } from './pdf.js';
+// PDF downloads straight as a file (utils/pdf.js). Excel uses SheetJS.
 import * as XLSX from 'xlsx';
 import { downloadCSV } from './export.js';
 import { amountInWords } from '../data/domain.js';
@@ -167,7 +168,6 @@ function html(txn, data, format, inc) {
 </body></html>`;
 }
 
-// Print through a hidden frame (works where pop-ups are blocked). Choose "Save as PDF" to download.
 // Bank details on sales invoices: the first bank account with details filled in (Finance → Bank & cash),
 // else the free-text bank details from Settings.
 function bankText(company, data) {
@@ -185,21 +185,10 @@ function bankText(company, data) {
   return company.bank_details ? esc(company.bank_details) : '';
 }
 
+// Downloads the bill / invoice / work order as a .pdf file (no print window).
 export function printTransaction(txn, data, format = 'PDF', include = DEFAULT_INCLUDE) {
-  const frame = document.createElement('iframe');
-  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
-  document.body.appendChild(frame);
-  const doc = frame.contentDocument;
-  doc.open();
-  doc.write(html(txn, data, format, include));
-  doc.close();
-  const go = () => {
-    frame.contentWindow.focus();
-    frame.contentWindow.print();
-    setTimeout(() => frame.remove(), 60_000);
-  };
-  // Give the fonts a moment so Gujarati text prints correctly.
-  (doc.fonts?.ready || Promise.resolve()).then(() => setTimeout(go, 150));
+  const party = data.partiesById?.[txn.party_id]?.name || (data.parties || []).find((p) => p.id === txn.party_id)?.name || '';
+  return downloadPDF(html(txn, data, format, include), pdfName([txn.txn_no || txn.type, party].filter(Boolean).join('_')));
 }
 
 export function transactionHTML(txn, data, format = 'PDF', include = DEFAULT_INCLUDE) {

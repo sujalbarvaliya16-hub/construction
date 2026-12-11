@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import { formatValue, formatCard, todayISO } from './format.js';
+import { downloadPDF, pdfName } from './pdf.js';
 
 const safeName = (s) => s.replace(/[^\w\-]+/g, '_').replace(/_+/g, '_');
 
@@ -70,43 +71,69 @@ export function downloadCSV(aoa, filename) {
 }
 
 
-// PDF = the browser's print window → "Save as PDF". Prints a clean A4 table with the company logo,
-// the title, the filters used, and the totals row.
+// PDF: a clean A4 page with the company logo, the title, the filters used, the summary cards and
+// summary table (when ticked), each table with its totals row; downloaded straight as a .pdf file.
 const h = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-export function exportPDF(opts) {
-  const { company, logo, title, filterText, rowCount, rows, columns, totals } = opts;
+
+// A text column showing the same value on every row (one project, one unit…) is taken out of the
+// table and written once above it, so the table has room for the columns that differ.
+export function squeeze(rows, columns) {
+  if (rows.length < 2) return { columns, same: [] };
+  const same = [];
+  const keep = columns.filter((c) => {
+    if (c.type !== 'text') return true;
+    const v = rows[0][c.key];
+    if (v == null || v === '' || !rows.every((r) => r[c.key] === v)) return true;
+    same.push([c.label, v]);
+    return false;
+  });
+  return keep.length >= 2 ? { columns: keep, same } : { columns, same: [] };
+}
+
+export function reportPdfHTML(opts) {
+  const { company, logo, title, filterText, rowCount, rows, columns, totals, cards, includeSummary } = opts;
   const right = (c) => ['money', 'number', 'percent', 'progress'].includes(c.type);
-  const head = columns.map((c) => `<th class="${right(c) ? 'r' : ''}">${h(c.label)}</th>`).join('');
-  const body = rows.map((r) => `<tr>${columns.map((c) => `<td class="${right(c) ? 'r' : ''}">${h(formatValue(r[c.key], c.type))}</td>`).join('')}</tr>`).join('');
-  const foot = totals && Object.keys(totals).length
-    ? `<tr class="tot">${columns.map((c, i) => `<td class="${right(c) ? 'r' : ''}">${i === 0 ? 'Total' : c.key in totals ? h(formatValue(totals[c.key], c.type)) : ''}</td>`).join('')}</tr>` : '';
-  const doc = `<!doctype html><html><head><meta charset="utf-8"><title>${h(title)}</title><style>
-    @page { size: A4 ${columns.length > 6 ? 'landscape' : 'portrait'}; margin: 10mm; }
-    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    body { font: ${columns.length > 9 ? 9 : columns.length > 7 ? 10 : 11}px/1.4 'Poppins', 'Noto Sans Gujarati', Arial, sans-serif; color: #111; margin: 0; }
+  const sections = (opts.sections || [{ title: null, rows, columns, totals }]).map((x) => ({ ...x, ...squeeze(x.rows, x.columns) }));
+  const width = Math.max(...sections.map((x) => x.columns.length));
+  const table = ({ rows: rs, columns: cs, totals: ts }) => {
+    const head = cs.map((c) => `<th class="${right(c) ? 'r' : ''}">${h(c.label)}</th>`).join('');
+    const body = rs.map((r) => `<tr>${cs.map((c) => `<td class="${right(c) ? 'r' : ''}">${h(formatValue(r[c.key], c.type))}</td>`).join('')}</tr>`).join('');
+    const foot = ts && Object.keys(ts).length
+      ? `<tr class="tot">${cs.map((c, i) => `<td class="${right(c) ? 'r' : ''}">${i === 0 ? 'Total' : c.key in ts ? h(formatValue(ts[c.key], c.type)) : ''}</td>`).join('')}</tr>` : '';
+    return `<table><thead><tr>${head}</tr></thead><tbody>${body}${foot}</tbody></table>`;
+  };
+  const cardHtml = includeSummary && cards?.length
+    ? `<div class="cards">${cards.map((c) => `<div class="card"><div class="cl">${h(c.label)}</div><div class="cv">${h(formatCard(c.value, c.format))}</div>${c.note ? `<div class="cn">${h(c.note)}</div>` : ''}</div>`).join('')}</div>` : '';
+  const sectionHtml = sections.map((x) => {
+    const heading = x.title || x.same.length
+      ? `<h3>${x.title ? `${h(x.title)} <small>· ${x.rows.length.toLocaleString('en-IN')} rows</small>` : ''}${x.same.length ? `<span class="same">${x.same.map(([k, v]) => `${h(k)}: ${h(v)}`).join(' · ')}</span>` : ''}</h3>` : '';
+    return `<div class="sec">${heading}${table(x)}</div>`;
+  }).join('');
+  const entries = opts.sections ? opts.sections[opts.sections.length - 1].rows.length : rowCount ?? rows.length;
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${h(title)}</title><style>
+    @page { size: A4 ${width > 6 ? 'landscape' : 'portrait'}; margin: 10mm; }
+    body { font: ${width > 9 ? 9 : width > 7 ? 10 : 11}px/1.4 'Poppins', 'Noto Sans Gujarati', Arial, sans-serif; color: #111; margin: 0; }
     .top { display: flex; align-items: center; gap: 12px; border-bottom: 2px solid #111; padding-bottom: 8px; margin-bottom: 10px; }
     .top img { height: 44px; max-width: 120px; object-fit: contain; }
-    h1 { font-size: 16px; margin: 0; } .sub { color: #555; font-size: 10.5px; }
+    h1 { font-size: 16px; margin: 0; } .sub { color: #555; font-size: 10.5px; overflow-wrap: break-word; }
+    .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+    .card { border: 1px solid #ddd; border-radius: 6px; padding: 6px 8px; }
+    .cl { color: #555; font-size: 0.9em; } .cv { font-size: 1.35em; font-weight: 700; } .cn { color: #777; font-size: 0.85em; }
+    .sec { margin-bottom: 12px; }
+    h3 { font-size: 12px; margin: 4px 0 6px; } h3 small { color: #666; font-weight: 400; }
+    .same { display: block; font-weight: 400; color: #444; font-size: 10.5px; margin-top: 2px; }
     table { width: 100%; border-collapse: collapse; table-layout: auto; }
-    th { background: #f1effc; text-align: left; padding: 5px 6px; border: 1px solid #ccc; font-size: 0.95em; }
-    td { padding: 4px 6px; border: 1px solid #ddd; vertical-align: top; word-break: normal; overflow-wrap: break-word; }
-    td.r, th.r { white-space: nowrap; word-break: normal; overflow-wrap: normal; }
-    .sub { overflow-wrap: break-word; }
-    th { white-space: nowrap; }
-    th.r, td.r { text-align: right; } thead { display: table-header-group; } tr { page-break-inside: avoid; break-inside: avoid; } tbody tr:nth-child(even) td { background: #fafbfc; }
+    th { background: #f1effc; text-align: left; padding: 5px 6px; border: 1px solid #ccc; font-size: 0.95em; white-space: nowrap; }
+    td { padding: 4px 6px; border: 1px solid #ddd; vertical-align: top; overflow-wrap: break-word; }
+    th.r, td.r { text-align: right; white-space: nowrap; }
+    tbody tr:nth-child(even) td { background: #fafbfc; }
     .tot td { font-weight: 700; background: #f7f7fb; }
   </style></head><body>
-    <div class="top">${logo ? `<img src="${logo}" alt="">` : ''}<div><h1>${h(company || '')}</h1><div class="sub">${h(title)} · ${rowCount ?? rows.length} rows · ${h(formatValue(todayISO(), 'date'))}${filterText ? ' · ' + h(filterText) : ''}</div></div></div>
-    <table><thead><tr>${head}</tr></thead><tbody>${body}${foot}</tbody></table>
+    <div class="top">${logo ? `<img src="${logo}" alt="">` : ''}<div><h1>${h(company || '')}</h1><div class="sub">${h(title)} · ${entries} ${opts.sections ? 'entries' : 'rows'} · ${h(formatValue(todayISO(), 'date'))}${filterText ? ' · ' + h(filterText) : ''}</div></div></div>
+    ${cardHtml}${sectionHtml}
   </body></html>`;
-  const frame = document.createElement('iframe');
-  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
-  document.body.appendChild(frame);
-  const d = frame.contentDocument;
-  d.open(); d.write(doc); d.close();
-  (d.fonts?.ready || Promise.resolve()).then(() => setTimeout(() => {
-    frame.contentWindow.focus();
-    frame.contentWindow.print();
-    setTimeout(() => frame.remove(), 60_000);
-  }, 150));
+}
+
+export function exportPDF(opts) {
+  return downloadPDF(reportPdfHTML(opts), pdfName(`${opts.title}_${todayISO()}`));
 }

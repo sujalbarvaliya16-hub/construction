@@ -3,7 +3,7 @@ import { Cell } from './Cells.jsx';
 import { formatValue } from '../utils/format.js';
 
 const RIGHT = ['money', 'number', 'percent'];
-const WRAP_KEYS = ['description', 'note', 'remarks', 'title', 'project', 'party', 'task', 'from', 'sources'];
+const WRAP_KEYS = ['description', 'note', 'remarks', 'title', 'project', 'projects', 'party', 'task', 'from', 'sources'];
 
 export default function DataTable({ rows, columns, sort, onSort, totals, startIndex = 0 }) {
   const hasTotals = totals && Object.keys(totals).length > 0;

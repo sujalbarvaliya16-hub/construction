@@ -262,7 +262,7 @@ export function DownloadOptions({ txn, data, onClose }) {
           <label key={k} className="check-field"><input type="checkbox" checked={!!inc[k]} onChange={(e) => setInc({ ...inc, [k]: e.target.checked })} /> {INCLUDE_LABELS[k]}</label>
         ))}
       </div>
-      <p className="hint" style={{ marginTop: 16 }}>PDF opens the print window. Choose “Save as PDF” as the printer to download the file.</p>
+      <p className="hint" style={{ marginTop: 16 }}>PDF downloads straight to your computer as a .pdf file.</p>
     </Drawer>
   );
 }
@@ -310,7 +310,7 @@ export function TransactionDetail({ txn, data, onClose, onPay, onEdit, onOpen })
         subtitle={`Entry by ${(nameOf(data.usersById, txn.created_by) || '—').toUpperCase()} · ${txn.txn_no} · ${date(txn.date)}`}
         actions={
           <div className="inline-form">
-            <button className="btn btn-ghost icon-btn" title="Print" onClick={() => printTransaction(txn, data)}><Printer /></button>
+            <button className="btn btn-ghost icon-btn" title="Download PDF" onClick={() => printTransaction(txn, data)}><Printer /></button>
             <button className="btn btn-ghost icon-btn" title="Download options" onClick={() => setDownload(true)}><Download /></button>
             {txn.type !== 'Material Transfer' && <button className="btn btn-ghost icon-btn" title="Edit" onClick={() => onEdit(txn)}><Pencil /></button>}
             <button className="btn btn-ghost icon-btn" title="Delete" onClick={remove}><Trash2 /></button>

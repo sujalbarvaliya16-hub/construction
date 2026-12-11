@@ -9,7 +9,7 @@ import { DateFilter, SelectFilter, dateLabel, selectLabel } from '../components/
 import { Chart } from '../components/Charts.jsx';
 import { KpiCards } from '../components/Cells.jsx';
 import DataTable from '../components/DataTable.jsx';
-import { exportExcel, exportCSV } from '../utils/export.js';
+import { exportExcel, exportCSV, exportPDF } from '../utils/export.js';
 import { date as fmtDate, todayISO } from '../utils/format.js';
 import { useClickOutside } from '../utils/theme.js';
 
@@ -53,7 +53,6 @@ function Report({ def }) {
   const [page, setPage] = useState(0);
   const [moreFilters, setMoreFilters] = useState(false);
   const [includeSummary, setIncludeSummary] = useState(false); // summary cards + summary table in the PDF / Excel / CSV
-  const [printing, setPrinting] = useState(false);
 
   useEffect(() => {
     loadTables(['company', ...def.tables]).then(setData).catch((e) => setError(e.message));
@@ -64,14 +63,6 @@ function Report({ def }) {
     setPage(0);
   }, [filters, search, def.id]);
 
-  // Print: render all rows, open the browser's print dialog (Save as PDF), then go back.
-  useEffect(() => {
-    if (!printing) return;
-    const done = () => setPrinting(false);
-    window.addEventListener('afterprint', done, { once: true });
-    const t = setTimeout(() => window.print(), 100);
-    return () => { clearTimeout(t); window.removeEventListener('afterprint', done); };
-  }, [printing]);
 
   const baseRows = useMemo(() => (data ? def.build(data) : []), [data, def]);
   const options = useMemo(() => filterOptions(baseRows, def), [baseRows, def]);
@@ -110,7 +101,7 @@ function Report({ def }) {
     return includeSummary ? [{ title: `Summary · ${s.label}`, rows: srows, columns: scols, totals: calcTotals(srows, scols) }, entries] : [entries];
   }, [def, filtered, sorts, hidden, noteKeys, includeSummary]);
   const pageCount = Math.max(1, Math.ceil(tableRows.length / PAGE));
-  const pageRows = printing ? tableRows : tableRows.slice(page * PAGE, page * PAGE + PAGE);
+  const pageRows = tableRows.slice(page * PAGE, page * PAGE + PAGE);
 
   const nActive = activeFilterCount(def, filters);
   const company = data?.company?.[0]?.name || 'Company';
@@ -176,7 +167,7 @@ function Report({ def }) {
             setIncludeSummary={setIncludeSummary}
             onExcel={() => exportExcel(exportOpts)}
             onCSV={() => exportCSV(exportOpts)}
-            onPrint={() => setPrinting(true)}
+            onPrint={() => exportPDF({ ...exportOpts, logo })}
           />
         </div>
       </div>
@@ -257,25 +248,10 @@ function Report({ def }) {
             <p>Try a wider date range or remove a filter.</p>
             {(nActive > 0 || search) && <button className="btn" style={{ marginTop: 12 }} onClick={resetFilters}><RotateCcw /> Reset filters</button>}
           </div>
-        ) : printing ? (
-          (both || [{ title: null, rows: tableRows, columns, totals }]).map((b) => {
-            const sq = squeeze(b.rows, b.columns);
-            return (
-              <div key={b.title || 'table'} className="print-section">
-                {(b.title || sq.same.length > 0) && (
-                  <h3 className="print-section-title">
-                    {b.title}{b.title && <small> · {b.rows.length.toLocaleString('en-IN')} rows</small>}
-                    {sq.same.length > 0 && <span className="print-same">{sq.same.map(([k, x]) => `${k}: ${x}`).join(' · ')}</span>}
-                  </h3>
-                )}
-                <DataTable rows={b.rows} columns={sq.columns} sort={null} onSort={() => {}} totals={b.totals} startIndex={0} />
-              </div>
-            );
-          })
         ) : (
           <DataTable rows={pageRows} columns={columns} sort={sort} onSort={onSort} totals={totals} startIndex={page * PAGE} />
         )}
-        {!printing && tableRows.length > PAGE && (
+        {tableRows.length > PAGE && (
           <div className="pager">
             <span>Rows {page * PAGE + 1}–{Math.min(tableRows.length, (page + 1) * PAGE)} of {tableRows.length.toLocaleString('en-IN')}</span>
             <div className="btns">
@@ -313,7 +289,7 @@ function ExportMenu({ includeSummary, setIncludeSummary, onExcel, onCSV, onPrint
             <FileText /><span>CSV<small>For Tally, Google Sheets, other tools</small></span>
           </button>
           <button className="menu-item" onClick={() => run(onPrint)}>
-            <Printer /><span>PDF<small>All entries for these filters (and the summary, if ticked below) · choose “Save as PDF”</small></span>
+            <Printer /><span>PDF<small>Downloads a .pdf of all entries for these filters (and the summary, if ticked below)</small></span>
           </button>
           <div className="menu-sep" />
           <label className="check-row">
@@ -352,17 +328,3 @@ function ColumnPicker({ columns, hidden, onChange }) {
   );
 }
 
-// For the PDF: a text column showing the same value on every row (one project, one unit…) is taken out
-// of the table and written once above it, so the table has room for the columns that differ.
-function squeeze(rows, columns) {
-  if (rows.length < 2) return { columns, same: [] };
-  const same = [];
-  const keep = columns.filter((c) => {
-    if (c.type !== 'text') return true;
-    const v = rows[0][c.key];
-    if (v == null || v === '' || !rows.every((r) => r[c.key] === v)) return true;
-    same.push([c.label, v]);
-    return false;
-  });
-  return keep.length >= 2 ? { columns: keep, same } : { columns, same: [] };
-}
