@@ -7,7 +7,14 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "dev:api": "vite --mode api"
+    "dev:api": "vite --mode api",
+    "test": "node --import ./tests/helpers/register.js --test \"tests/unit/**/*.test.{js,mjs,cjs}\" \"tests/reports/**/*.test.{js,mjs,cjs}\" \"tests/invariants/**/*.test.{js,mjs,cjs}\" \"tests/server/**/*.test.{js,mjs,cjs}\" \"tests/ui/**/*.test.{js,mjs,cjs}\" \"tests/utils/**/*.test.{js,mjs,cjs}\" \"tests/build/**/*.test.{js,mjs,cjs}\"",
+    "test:dataflow": "node --import ./tests/helpers/dataflow-register.js --test \"tests/dataflow/**/*.test.js\"",
+    "test:unit": "node --import ./tests/helpers/register.js --test \"tests/unit/**/*.test.{js,mjs,cjs}\"",
+    "test:reports": "node --import ./tests/helpers/register.js --test \"tests/reports/**/*.test.{js,mjs,cjs}\" \"tests/invariants/**/*.test.{js,mjs,cjs}\"",
+    "test:server": "node --import ./tests/helpers/register.js --test \"tests/server/**/*.test.{js,mjs,cjs}\"",
+    "test:ui": "node --import ./tests/helpers/register.js --test \"tests/ui/**/*.test.{js,mjs,cjs}\" \"tests/utils/**/*.test.{js,mjs,cjs}\" \"tests/build/**/*.test.{js,mjs,cjs}\"",
+    "test:coverage": "node --import ./tests/helpers/register.js --experimental-test-coverage --test \"tests/unit/**/*.test.{js,mjs,cjs}\" \"tests/reports/**/*.test.{js,mjs,cjs}\" \"tests/invariants/**/*.test.{js,mjs,cjs}\" \"tests/server/**/*.test.{js,mjs,cjs}\" \"tests/ui/**/*.test.{js,mjs,cjs}\" \"tests/utils/**/*.test.{js,mjs,cjs}\" \"tests/build/**/*.test.{js,mjs,cjs}\""
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",

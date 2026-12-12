@@ -241,7 +241,7 @@ export const materialReports = [
     description: 'Each purchase order with ordered, received and pending value.',
     tables: ['purchase_orders', ...PROC],
     build: poItems,
-    columns: [col('date', 'Date', 'date'), col('po_no', 'PO no.'), col('material', 'Material'), col('value', 'Value', 'money')],
+    columns: [col('date', 'Date', 'date'), col('po_no', 'PO no.'), col('vendor', 'Vendor'), col('material', 'Material'), col('value', 'Value', 'money')],
     filters: [{ key: 'date', label: 'PO date', type: 'date' }, projectF, vendorF, { key: 'status', label: 'Status', type: 'select' }],
     summary: {
       label: 'Purchase orders',

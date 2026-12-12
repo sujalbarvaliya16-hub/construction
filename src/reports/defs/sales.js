@@ -101,7 +101,7 @@ export const salesReports = [
     description: 'Total billed, received and due for each project.',
     tables: ['transactions', 'projects', 'parties', 'users', 'cost_codes', 'bank_accounts'],
     build: salesRows,
-    columns: [col('date', 'Date', 'date'), col('txn_no', 'Invoice no.'), col('project', 'Project'), col('amount', 'Amount', 'money', { total: true })],
+    columns: [col('date', 'Date', 'date'), col('txn_no', 'Invoice no.'), col('project', 'Project'), col('party', 'Client'), col('txn_type', 'Type'), col('amount', 'Amount', 'money', { total: true })],
     filters: salesFilters.slice(0, 3),
     summary: {
       label: 'Project summary',

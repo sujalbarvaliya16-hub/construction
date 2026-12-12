@@ -99,14 +99,14 @@ export const expenseReports = [
     description: 'Where the money is going, grouped by cost code.',
     tables: TXN_TABLES,
     build: (d) => expenseRows(d).map((r) => ({ ...r, cost_code: r.cost_code || 'No cost code' })),
-    columns: [col('date', 'Date', 'date'), col('txn_no', 'Bill no.'), col('cost_code', 'Cost code'), col('sub_cost_code', 'Sub cost code'), col('amount', 'Amount', 'money', { total: true })],
+    columns: [col('date', 'Date', 'date'), col('txn_no', 'Bill no.'), col('party', 'Party name'), col('txn_type', 'Expense type'), col('cost_code', 'Cost code'), col('sub_cost_code', 'Sub cost code'), col('amount', 'Amount', 'money', { total: true })],
     filters: expFilters.slice(0, 5),
     summary: {
       label: 'Cost code summary',
       group: (r) => r.cost_code,
-      fields: (g, all) => ({ cost_code: g[0].cost_code, bills: g.length, amount: sum(g, 'amount'), paid: sum(g, 'paid'), share: (sum(g, 'amount') / (sum(all, 'amount') || 1)) * 100 }),
+      fields: (g, all) => ({ cost_code: g[0].cost_code, party: [...new Set(g.map((r) => r.party).filter(Boolean))].join(', ') || '—', txn_type: [...new Set(g.map((r) => r.txn_type).filter(Boolean))].join(', ') || '—', bills: g.length, amount: sum(g, 'amount'), paid: sum(g, 'paid'), share: (sum(g, 'amount') / (sum(all, 'amount') || 1)) * 100 }),
       columns: [
-        col('cost_code', 'Cost code'), col('bills', 'Bills', 'number', { total: true }), col('amount', 'Amount', 'money', { total: true }),
+        col('cost_code', 'Cost code'), col('party', 'Party name'), col('txn_type', 'Expense type'), col('bills', 'Bills', 'number', { total: true }), col('amount', 'Amount', 'money', { total: true }),
         col('paid', 'Paid', 'money', { total: true }), col('share', 'Share of spend', 'progress'),
       ],
       defaultSort: { key: 'amount', dir: 'desc' },
@@ -128,7 +128,7 @@ export const expenseReports = [
     description: 'Expense for each project by type, against its budget.',
     tables: TXN_TABLES,
     build: (d) => expenseRows(d).map((r) => ({ ...r, budget: d.projects.find((p) => p.name === r.project)?.budget || 0 })),
-    columns: [col('date', 'Date', 'date'), col('project', 'Project'), col('txn_type', 'Type'), col('amount', 'Amount', 'money', { total: true })],
+    columns: [col('date', 'Date', 'date'), col('project', 'Project'), col('party', 'Party name'), col('txn_type', 'Expense type'), col('amount', 'Amount', 'money', { total: true })],
     filters: expFilters.slice(0, 4),
     summary: {
       label: 'Project summary',
@@ -137,12 +137,14 @@ export const expenseReports = [
         const t = (type) => sum(g.filter((r) => r.txn_type === type), 'amount');
         const total = sum(g, 'amount');
         return {
-          project: g[0].project, material: t('Material Purchase'), subcon: t('Sub Con Bill'), equipment: t('Equipment Expense'), other: t('Other Expense'),
+          project: g[0].project,
+          party: [...new Set(g.map((r) => r.party).filter(Boolean))].join(', ') || '—',
+          material: t('Material Purchase'), subcon: t('Sub Con Bill'), equipment: t('Equipment Expense'), other: t('Other Expense'),
           total, budget: g[0].budget, used: g[0].budget ? (total / g[0].budget) * 100 : 0,
         };
       },
       columns: [
-        col('project', 'Project'), col('material', 'Material', 'money', { total: true }), col('subcon', 'Sub-contractor', 'money', { total: true }),
+        col('project', 'Project'), col('party', 'Party name'), col('material', 'Material', 'money', { total: true }), col('subcon', 'Sub-contractor', 'money', { total: true }),
         col('equipment', 'Equipment', 'money', { total: true }), col('other', 'Other', 'money', { total: true }), col('total', 'Total', 'money', { total: true }),
         col('budget', 'Budget', 'money'), col('used', 'Budget used', 'progress'),
       ],
@@ -164,7 +166,7 @@ export const expenseReports = [
     tables: TXN_TABLES,
     build: (d) => expenseRows(d).filter((r) => r.deduction > 0),
     columns: [
-      col('date', 'Date', 'date'), col('txn_no', 'Bill no.'), col('project', 'Project'), col('party', 'Vendor'), col('subtotal', 'Work value', 'money', { total: true }),
+      col('date', 'Date', 'date'), col('txn_no', 'Bill no.'), col('project', 'Project'), col('party', 'Vendor'), col('txn_type', 'Expense type'), col('subtotal', 'Work value', 'money', { total: true }),
       col('deduction', 'Deduction', 'money', { total: true }), col('amount', 'Net bill', 'money', { total: true }),
     ],
     filters: [expFilters[0], expFilters[1], expFilters[3]],
