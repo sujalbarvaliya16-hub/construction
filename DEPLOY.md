@@ -47,15 +47,29 @@ The Supabase **publishable** and **secret** API keys are **not used** by this se
 
 ## 3. Vercel (frontend)
 
-1. Vercel → **Add New → Project** → import the repo. The root folder stays `/`; `vercel.json` sets up Vite.
-2. Environment variables:
+The Vercel project (`shriji-construction`) belongs to **Saroj's** Vercel account, but the GitHub repo lives on **`sujalbarvaliya16-hub`**. Vercel's free plan **blocks Git deploys from a different account**, so we switch Vercel's own Git deploy **off** (that is the `"git": {"deploymentEnabled": false}` line in `vercel.json`) and let a **GitHub Actions workflow** (`.github/workflows/deploy-vercel.yml`) deploy to Vercel using **Saroj's Vercel token** instead.
+
+> ⚠️ **Do not use Vercel's "Import Git Repository" button (Add New → Project → import the repo).** That is the cross-account path the free plan blocks. The steps below are the working path.
+
+**One-time setup**
+
+1. **Create the token in Saroj's Vercel:** Vercel → **Account Settings → Tokens** → **Create**. Give it a name, scope it to the **team that owns the project** (the team in the workflow's `VERCEL_ORG_ID`), then copy it now — a token is a secret password that lets the workflow act on Saroj's account, and it is shown only once.
+2. **Add it to GitHub as a repo secret named `VERCEL_TOKEN`:** open the repo → **Settings → Secrets and variables → Actions → New repository secret** → name `VERCEL_TOKEN`, paste the token. A "secret" is a value GitHub stores encrypted and hides from logs. Or use the GitHub CLI:
+
+   ```powershell
+   gh secret set VERCEL_TOKEN --repo sujalbarvaliya16-hub/construction
+   ```
+
+3. **Set the app's environment variables in the Vercel project** (Project → Settings → Environment Variables, production):
 
 | Variable | Value |
 |---|---|
 | `VITE_DATA_SOURCE` | `api` |
 | `VITE_API_URL` | `https://<service>.onrender.com` (no slash at the end) |
 
-3. Deploy, then copy the Vercel address into Render's `CORS_ORIGIN` and redeploy Render.
+4. **Nothing else to add:** `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` are already written into the workflow — they are IDs, **not** secrets, so they do not go in GitHub.
+5. **Deploy:** push to `main`, or open **Actions → Deploy to Vercel → Run workflow**. The job runs `vercel pull` → `vercel build --prod` → `vercel deploy --prebuilt --prod`. If the `VERCEL_TOKEN` secret is missing, the job **skips with a warning** instead of failing.
+6. **Connect the two halves:** copy the Vercel address the job prints into Render's `CORS_ORIGIN`, then redeploy Render.
 
 ## 4. First login
 

@@ -24,15 +24,32 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
+      - name: Check VERCEL_TOKEN secret
+        id: token
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::warning::VERCEL_TOKEN secret is not set, so the Vercel deploy is skipped. Add it under Settings -> Secrets and variables -> Actions -> New repository secret (see DEPLOY.md section 3)."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v4
+        if: steps.token.outputs.skip == 'false'
       - uses: actions/setup-node@v4
+        if: steps.token.outputs.skip == 'false'
         with:
           node-version: 20
       - name: Install Vercel CLI
+        if: steps.token.outputs.skip == 'false'
         run: npm install --global vercel@latest
       - name: Get project settings and environment variables
+        if: steps.token.outputs.skip == 'false'
         run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
       - name: Build
+        if: steps.token.outputs.skip == 'false'
         run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
       - name: Deploy to production
+        if: steps.token.outputs.skip == 'false'
         run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
