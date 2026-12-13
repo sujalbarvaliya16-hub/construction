@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, UserMinus, Users, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, UserMinus, Users, Search, CalendarDays } from 'lucide-react';
 import { createRow, updateRow, deleteRow } from '../data/db.js';
 import { money, todayISO } from '../utils/format.js';
 import { Drawer, Modal } from './ui.jsx';
@@ -20,9 +20,17 @@ function dailyWageFor(w) {
 }
 
 const iso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const part = (d) => ({ day: d.slice(8), mon: MONTH[Number(d.slice(5, 7)) - 1], year: d.slice(0, 4) });
+// "07 – 13" over "Dec 2026"; across two months "28 Nov – 04 Dec" over "2026".
+function weekLabel(first, last) {
+  const a = part(first), b = part(last);
+  if (a.mon === b.mon && a.year === b.year) return { top: `${a.day} – ${b.day}`, bottom: `${b.mon} ${b.year}` };
+  return { top: `${a.day} ${a.mon} – ${b.day} ${b.mon}`, bottom: a.year === b.year ? b.year : `${a.year} – ${b.year}` };
+}
 
 function StaffPicker({ projectId, workers, roster, onClose, onSaved }) {
-  const [checked, setChecked] = useState(() => new Set(roster === null ? workers.map((w) => w.id) : roster.filter((id) => workers.some((w) => w.id === id))));
+  const [checked, setChecked] = useState(() => new Set(roster.filter((id) => workers.some((w) => w.id === id))));
   const [q, setQ] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -126,8 +134,9 @@ export default function AttendanceSheet({ data, projectId: fixedProject }) {
   const hasProject = Boolean(projectId);
   const allWorkers = data.parties.filter((p) => p.type === 'Worker');
   const project = data.projects.find((p) => p.id === projectId) || null;
-  const roster = Array.isArray(project?.worker_ids) ? project.worker_ids : null; // null = legacy: show all
-  const workers = roster === null ? allWorkers : allWorkers.filter((w) => roster.includes(w.id));
+  // Staff are chosen per project: a project with no list yet starts with nobody on it.
+  const roster = Array.isArray(project?.worker_ids) ? project.worker_ids : [];
+  const workers = allWorkers.filter((w) => roster.includes(w.id));
   const marks = useMemo(() => {
     const m = {};
     data.attendance.filter((a) => a.project_id === projectId && days.includes(a.date)).forEach((a) => (m[a.worker_id + '|' + a.date] = a));
@@ -170,8 +179,7 @@ export default function AttendanceSheet({ data, projectId: fixedProject }) {
     if (!hasProject) return;
     if (!confirm(`Remove ${w.name} from this project? Past attendance and wages are kept.`)) return;
     const allIds = allWorkers.map((x) => x.id);
-    const base = roster === null ? allIds : roster;
-    const ids = [...new Set(base.filter((id) => id !== w.id))].filter((id) => allIds.includes(id));
+    const ids = [...new Set(roster.filter((id) => id !== w.id))].filter((id) => allIds.includes(id));
     await updateRow('projects', projectId, { worker_ids: ids });
   }
 
@@ -190,10 +198,15 @@ export default function AttendanceSheet({ data, projectId: fixedProject }) {
             {data.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         )}
-        <div className="inline-form">
-          <button className="btn btn-sm icon-btn" onClick={() => shift(-7)} aria-label="Previous week"><ChevronLeft /></button>
-          <span className="count">{days[0]} → {days[6]}</span>
-          <button className="btn btn-sm icon-btn" onClick={() => shift(7)} aria-label="Next week" disabled={weekEnd >= todayISO()}><ChevronRight /></button>
+        <div className="week-nav">
+          <button className="week-arrow" onClick={() => shift(-7)} aria-label="Previous week"><ChevronLeft /></button>
+          <div className="week-chip" title={`${days[0]} to ${days[6]}`}><b>{weekLabel(days[0], days[6]).top}</b><span>{weekLabel(days[0], days[6]).bottom}</span></div>
+          <button className="week-arrow" onClick={() => shift(7)} aria-label="Next week" disabled={weekEnd >= todayISO()}><ChevronRight /></button>
+          <label className="week-cal" title="Pick a date">
+            <CalendarDays />
+            <span>{part(days[6]).mon}</span>
+            <input type="date" max={todayISO()} value={weekEnd} onClick={(e) => e.target.showPicker?.()} onChange={(e) => e.target.value && setWeekEnd(e.target.value > todayISO() ? todayISO() : e.target.value)} aria-label="Go to date" />
+          </label>
         </div>
         {hasProject && (
           <button className="btn btn-sm" onClick={() => setPickerOpen(true)}><Users /> Select staff</button>
@@ -206,7 +219,7 @@ export default function AttendanceSheet({ data, projectId: fixedProject }) {
           <thead>
             <tr>
               <th style={{ cursor: 'default' }}>Worker</th>
-              {days.map((d) => <th key={d} className="right" style={{ textAlign: 'center', cursor: 'default' }}>{DAY[new Date(d).getDay()]}<br /><span className="muted">{d.slice(8)}</span></th>)}
+              {days.map((d) => <th key={d} className="right" style={{ textAlign: 'center', cursor: 'default' }}>{DAY[new Date(d).getDay()]}<br /><span className="muted">{d.slice(8)}{(d === days[0] || d.slice(8) === '01') ? ' ' + part(d).mon : ''}</span></th>)}
               <th className="right" style={{ cursor: 'default' }}>Days</th>
               <th className="right actions" style={{ cursor: 'default' }}>Actions</th>
             </tr>

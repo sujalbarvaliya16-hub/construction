@@ -5,6 +5,7 @@ import { expenseReports } from './defs/expense.js';
 import { partyReports } from './defs/parties.js';
 import { materialReports } from './defs/materials.js';
 import { extraReports } from './defs/extra.js';
+import { attendanceReports } from './defs/attendance.js';
 
 export const GROUPS = [
   { id: 'payments', title: 'Payments & Transactions', description: 'Money in, money out, bank and requests', icon: 'Wallet' },
@@ -33,7 +34,7 @@ function withNote(r) {
   };
 }
 
-export const REPORTS = [...paymentReports, ...partyReports, ...salesReports, ...expenseReports, ...progressReports, ...materialReports, ...extraReports].map(withNote);
+export const REPORTS = [...paymentReports, ...partyReports, ...salesReports, ...expenseReports, ...progressReports, ...materialReports, ...extraReports, ...attendanceReports].map(withNote);
 
 export const getReport = (id) => REPORTS.find((r) => r.id === id);
 export const getGroup = (id) => GROUPS.find((g) => g.id === id);

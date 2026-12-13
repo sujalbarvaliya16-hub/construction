@@ -333,7 +333,7 @@ const miscReports = [
 // ---------- Payroll ----------
 const payrollReports = [
   {
-    id: 'muster-roll', group: 'payroll', title: 'Muster Roll / Attendance Register',
+    id: 'muster-roll', group: 'payroll', title: 'Staff Muster Roll',
     description: 'Per worker and project: days present, half days, absent and wages earned.',
     tables: [...T, 'attendance'],
     build: (d) => {
