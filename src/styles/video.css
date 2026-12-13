@@ -477,3 +477,26 @@ td .mb-added + .mb-added { display: flex; margin-top: 2px; }
 .day-menu button{border:0;background:none;text-align:left;padding:8px 10px;border-radius:6px;font-size:13px;cursor:pointer}
 .day-menu button:hover{background:#f4f2fb}
 .day-menu button.on{font-weight:600;color:#b01e40}
+
+/* Attendance: menu not clipped; worker month drawer */
+.table-card:has(.day-list){overflow:visible}
+.day-list{min-height:230px}
+.day-name{border:0;background:none;padding:0;font:inherit;font-weight:600;color:var(--ink,#1f1d2b);cursor:pointer;text-align:left}
+.day-name:hover{color:var(--brand,#5b3fd6);text-decoration:underline}
+.month-nav{display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:10px;font-size:15px}
+.month-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.month-dow{text-align:center;font-size:11px;color:var(--muted,#6b6880);padding:2px 0}
+.month-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;aspect-ratio:1;border:1px solid var(--line,#e2e0ee);border-radius:8px;background:#fff;cursor:pointer;font-size:12px;padding:0}
+.month-cell:disabled{opacity:.35;cursor:default}
+.month-cell b{font-size:13px;min-height:15px}
+.month-cell.P{background:#e6f6ee;border-color:#1f9d6b;color:#137a50}
+.month-cell.H{background:#fff2e0;border-color:#e19a2e;color:#a86512}
+.month-cell.A{background:#fde8ec;border-color:#d6375b;color:#b01e40}
+.month-cell.L{background:#e8f0ff;border-color:#4a7be0;color:#2a56b3}
+.month-cell.W{background:#f0eef7;border-color:#b3aecb;color:#6b6880}
+.month-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.month-stats div{border:1px solid var(--line,#e2e0ee);border-radius:10px;padding:8px 10px}
+.month-stats div.wide{grid-column:1/-1}
+.month-stats span{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted,#6b6880)}
+.month-stats b{font-size:17px}
+.btn-danger-ghost{color:#b01e40;border-color:#f0c4cd;background:#fff}

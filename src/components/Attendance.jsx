@@ -105,6 +105,71 @@ function StaffPicker({ projectId, workers, roster, onClose, onSaved }) {
   );
 }
 
+const STATUS_CODE = { Present: 'P', 'Half Day': 'H', Absent: 'A', 'Paid Leave': 'L', 'Week Off': 'W' };
+const monthShift = (ym, n) => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return iso(d).slice(0, 7); };
+
+// One worker's whole month on this project: a calendar of marks, the totals, and Remove from project.
+function MonthDrawer({ open, worker, projectId, attendance, mon, setMon, onPickDay, onClose, onRemove }) {
+  if (!open || !worker) return null;
+  const [y, m] = mon.split('-').map(Number);
+  const first = new Date(y, m - 1, 1);
+  const length = new Date(y, m, 0).getDate();
+  const marks = {};
+  attendance.filter((a) => a.project_id === projectId && a.worker_id === worker.id && a.date.startsWith(mon)).forEach((a) => (marks[a.date] = a));
+  const list = Object.values(marks);
+  const n = (s) => list.filter((a) => a.status === s).length;
+  const paidDays = n('Present') + n('Half Day') / 2 + n('Paid Leave');
+  const wages = list.reduce((a, x) => a + (x.wage || 0), 0);
+  const cells = [...Array(first.getDay()).fill(null), ...Array.from({ length }, (_, i) => `${mon}-${String(i + 1).padStart(2, '0')}`)];
+  const thisMonth = todayISO().slice(0, 7);
+  return (
+    <Drawer
+      open
+      title={worker.name}
+      subtitle={`${worker.designation || 'Worker'} · attendance on this project`}
+      onClose={onClose}
+      width={480}
+      footer={
+        <>
+          <button className="btn btn-danger-ghost" onClick={() => onRemove(worker)}><UserMinus /> Remove from project</button>
+          <div style={{ flex: 1 }} />
+          <button className="btn" onClick={onClose}>Close</button>
+        </>
+      }
+    >
+      <div className="month-nav">
+        <button className="week-arrow" onClick={() => setMon(monthShift(mon, -1))} aria-label="Previous month"><ChevronLeft /></button>
+        <b>{MONTH[m - 1]} {y}</b>
+        <button className="week-arrow" onClick={() => setMon(monthShift(mon, 1))} disabled={mon >= thisMonth} aria-label="Next month"><ChevronRight /></button>
+      </div>
+      <div className="month-grid">
+        {DAY.map((d) => <div key={d} className="month-dow">{d}</div>)}
+        {cells.map((d, i) => {
+          if (!d) return <div key={'e' + i} />;
+          const a = marks[d];
+          const c = STATUS_CODE[a?.status];
+          return (
+            <button key={d} className={'month-cell' + (c ? ' ' + c : '')} onClick={() => onPickDay(d)} disabled={d > todayISO()} title={a ? `${a.status}${a.note ? ' · ' + a.note : ''}` : d}>
+              <span>{Number(d.slice(8))}</span>
+              <b>{c || ''}</b>
+            </button>
+          );
+        })}
+      </div>
+      <div className="month-stats">
+        <div><span>Present</span><b>{n('Present')}</b></div>
+        <div><span>Half day</span><b>{n('Half Day')}</b></div>
+        <div><span>Absent</span><b>{n('Absent')}</b></div>
+        <div><span>Paid leave</span><b>{n('Paid Leave')}</b></div>
+        <div><span>Week off</span><b>{n('Week Off')}</b></div>
+        <div><span>Paid days</span><b>{paidDays}</b></div>
+        <div className="wide"><span>Wages this month</span><b>{money(wages)}</b></div>
+      </div>
+      <p className="muted" style={{ fontSize: 12, marginTop: 10 }}>P present · H half day · A absent · L paid leave · W week off. Tap a date to open that day.</p>
+    </Drawer>
+  );
+}
+
 // Day sheet: one day at a time. Tap Present / Half Day / Absent for each worker (tap again to clear).
 export default function AttendanceSheet({ data, projectId: fixedProject }) {
   const ongoing = data.projects.filter((p) => p.status === 'Ongoing');
@@ -114,12 +179,15 @@ export default function AttendanceSheet({ data, projectId: fixedProject }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [noteEdit, setNoteEdit] = useState(null);
   const [menuFor, setMenuFor] = useState(null);
+  const [detail, setDetail] = useState(null); // worker whose month is open
+  const [mon, setMon] = useState(todayISO().slice(0, 7));
 
   useEffect(() => {
     setPickerOpen(false);
     setNoteEdit(null);
     setMenuFor(null);
   }, [projectId, day]);
+  useEffect(() => setDetail(null), [projectId]);
 
   const hasProject = Boolean(projectId);
   const allWorkers = data.parties.filter((p) => p.type === 'Worker');
@@ -227,7 +295,7 @@ export default function AttendanceSheet({ data, projectId: fixedProject }) {
             <div key={w.id} className="day-row">
               <span className="party-avatar">{initials(w.name)}</span>
               <div className="grow">
-                <div style={{ fontWeight: 600 }}>{w.name}</div>
+                <button type="button" className="day-name" onClick={() => { setDetail(w.id); setMon(day.slice(0, 7)); }} title="Open this month's attendance">{w.name}</button>
                 <div className="staff-meta">{w.designation || 'Worker'}{OFF.includes(s) && s !== 'Absent' ? ` · ${s}` : ''}{s === 'Absent' && m?.note ? ` · ${m.note}` : ''}{m?.wage ? ` · ${money(m.wage)}` : ''}</div>
               </div>
               <div className="day-btns">
@@ -250,6 +318,17 @@ export default function AttendanceSheet({ data, projectId: fixedProject }) {
           );
         })}
       </div>
+      <MonthDrawer
+        open={!!detail}
+        worker={workers.find((w) => w.id === detail) || data.parties.find((p) => p.id === detail)}
+        projectId={projectId}
+        attendance={data.attendance}
+        mon={mon}
+        setMon={setMon}
+        onPickDay={(d) => { setDay(d); setDetail(null); }}
+        onClose={() => setDetail(null)}
+        onRemove={async (w) => { await removeFromProject(w); setDetail(null); }}
+      />
       {pickerOpen && <StaffPicker key={projectId} projectId={projectId} workers={allWorkers} roster={roster} onClose={() => setPickerOpen(false)} onSaved={() => setPickerOpen(false)} />}
       <Modal
         open={!!noteEdit}
