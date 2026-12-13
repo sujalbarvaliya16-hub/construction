@@ -341,7 +341,7 @@ const payrollReports = [
       (d.attendance || []).forEach((a) => {
         const k = a.worker_id + '|' + a.project_id + '|' + a.date.slice(0, 7);
         const r = (m[k] = m[k] || { worker: nameOf(d.partiesById, a.worker_id), project: nameOf(d.projectsById, a.project_id), month: a.date.slice(0, 7), date: a.date.slice(0, 7) + '-01', present: 0, half: 0, absent: 0, hours: 0, wages: 0 });
-        if (a.status === 'Present') r.present++; else if (a.status === 'Half Day') r.half++; else r.absent++;
+        if (a.status === 'Present' || a.status === 'Paid Leave') r.present++; else if (a.status === 'Half Day') r.half++; else if (a.status !== 'Week Off') r.absent++;
         r.hours += a.hours || 0; r.wages += a.wage || 0;
       });
       return Object.values(m).map((r) => ({ ...r, days: r.present + r.half / 2 }));

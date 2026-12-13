@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, UserMinus, Users, Search, CalendarDays } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronDown, UserMinus, Users, Search, CalendarDays } from 'lucide-react';
 import { createRow, updateRow, deleteRow } from '../data/db.js';
 import { money, todayISO } from '../utils/format.js';
 import { Drawer, Modal } from './ui.jsx';
 import { initials } from './ProjectHeader.jsx';
 
 const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const NEXT = { '': 'Present', Present: 'Half Day', 'Half Day': 'Absent', Absent: '' };
-const CODE = { Present: 'P', 'Half Day': 'H', Absent: 'A' };
+const OFF = ['Absent', 'Paid Leave', 'Week Off']; // the third button: absent, with Paid Leave and Week Off in its menu
 export const DAILY_WAGE = 650;
 
 function dailyWageFor(w) {
@@ -114,11 +113,13 @@ export default function AttendanceSheet({ data, projectId: fixedProject }) {
   const [q, setQ] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [noteEdit, setNoteEdit] = useState(null);
+  const [menuFor, setMenuFor] = useState(null);
 
   useEffect(() => {
     setPickerOpen(false);
     setNoteEdit(null);
-  }, [projectId]);
+    setMenuFor(null);
+  }, [projectId, day]);
 
   const hasProject = Boolean(projectId);
   const allWorkers = data.parties.filter((p) => p.type === 'Worker');
@@ -137,17 +138,14 @@ export default function AttendanceSheet({ data, projectId: fixedProject }) {
   async function setStatus(workerId, status) {
     const cur = marks[workerId];
     const worker = data.parties.find((p) => p.id === workerId);
-    if (cur?.status === status) {
-      if (status === 'Absent') setNoteEdit({ workerId, name: worker?.name || 'Worker', date: day, rowId: cur.id, note: cur.note || '' });
-      else await deleteRow('attendance', cur.id);
-      return;
-    }
-    if (status === 'Absent') {
-      setNoteEdit({ workerId, name: worker?.name || 'Worker', date: day, rowId: cur?.id ?? null, note: '' });
-      return;
-    }
+    setMenuFor(null);
+    if (cur?.status === status) { await deleteRow('attendance', cur.id); return; } // tap again to clear
     const pay = dailyWageFor(worker);
-    const fields = { status, hours: status === 'Present' ? 8 : 4, wage: status === 'Present' ? pay : pay / 2, note: null };
+    const fields = {
+      status, note: null,
+      hours: status === 'Present' ? 8 : status === 'Half Day' ? 4 : 0,
+      wage: status === 'Present' || status === 'Paid Leave' ? pay : status === 'Half Day' ? pay / 2 : 0, // paid leave is paid; absent and week off are not
+    };
     if (cur) await updateRow('attendance', cur.id, fields);
     else await createRow('attendance', { project_id: projectId, task_id: null, worker_id: workerId, date: day, ...fields });
   }
@@ -180,6 +178,12 @@ export default function AttendanceSheet({ data, projectId: fixedProject }) {
   };
   const list = workers.map((w) => marks[w.id]).filter(Boolean);
   const count = (s) => list.filter((m) => m.status === s).length;
+  const reasonFor = (workerId) => {
+    const m = marks[workerId];
+    const worker = data.parties.find((p) => p.id === workerId);
+    setMenuFor(null);
+    setNoteEdit({ workerId, name: worker?.name || 'Worker', date: day, rowId: m?.id ?? null, note: m?.note || '' });
+  };
   const wages = list.reduce((a, m) => a + (m.wage || 0), 0);
   const dt = new Date(day);
   const isToday = day === todayISO();
@@ -210,7 +214,7 @@ export default function AttendanceSheet({ data, projectId: fixedProject }) {
           <input className="input" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
         </label>
         <span className="count day-count" style={{ marginLeft: 'auto' }}>
-          <b>{count('Present')} Present</b> · {count('Half Day')} Half day · {count('Absent')} Absent · {money(wages)} wages
+          <b>{count('Present')} Present</b> · {count('Half Day')} Half day · {count('Absent')} Absent · {count('Paid Leave')} Paid leave · {count('Week Off')} Week off · {money(wages)} wages
         </span>
       </div>
       <div className="day-list">
@@ -224,12 +228,22 @@ export default function AttendanceSheet({ data, projectId: fixedProject }) {
               <span className="party-avatar">{initials(w.name)}</span>
               <div className="grow">
                 <div style={{ fontWeight: 600 }}>{w.name}</div>
-                <div className="staff-meta">{w.designation || 'Worker'}{s === 'Absent' && m?.note ? ` · ${m.note}` : ''}{m?.wage ? ` · ${money(m.wage)}` : ''}</div>
+                <div className="staff-meta">{w.designation || 'Worker'}{OFF.includes(s) && s !== 'Absent' ? ` · ${s}` : ''}{s === 'Absent' && m?.note ? ` · ${m.note}` : ''}{m?.wage ? ` · ${money(m.wage)}` : ''}</div>
               </div>
               <div className="day-btns">
-                {[['Present', 'Present', 'P'], ['Half Day', 'Half day', 'H'], ['Absent', 'Absent', 'A']].map(([st, label, c]) => (
+                {[['Present', 'Present', 'P'], ['Half Day', 'Half day', 'H']].map(([st, label, c]) => (
                   <button key={st} className={'day-btn ' + c + (s === st ? ' on' : '')} onClick={() => setStatus(w.id, st)} disabled={day > todayISO()} aria-pressed={s === st} aria-label={`${w.name}: ${label}`}>{label}</button>
                 ))}
+                <span className="day-split">
+                  <button className={'day-btn A' + (OFF.includes(s) ? ' on' : '')} onClick={() => setStatus(w.id, OFF.includes(s) ? s : 'Absent')} disabled={day > todayISO()} aria-pressed={OFF.includes(s)} aria-label={`${w.name}: ${OFF.includes(s) ? s : 'Absent'}`}>{OFF.includes(s) ? s : 'Absent'}</button>
+                  <button className={'day-btn A day-caret' + (OFF.includes(s) ? ' on' : '')} onClick={() => setMenuFor(menuFor === w.id ? null : w.id)} disabled={day > todayISO()} aria-label={`${w.name}: more options`} aria-expanded={menuFor === w.id}><ChevronDown size={14} /></button>
+                  {menuFor === w.id && (
+                    <div className="day-menu">
+                      {OFF.map((o) => <button key={o} className={s === o ? 'on' : ''} onClick={() => setStatus(w.id, o)}>{o}</button>)}
+                      {s === 'Absent' && <button onClick={() => reasonFor(w.id)}>{m?.note ? 'Edit reason' : 'Add reason'}</button>}
+                    </div>
+                  )}
+                </span>
               </div>
               <button className="btn btn-ghost icon-btn btn-sm" title="Remove from project" aria-label={`Remove ${w.name} from this project`} onClick={() => removeFromProject(w)}><UserMinus /></button>
             </div>
@@ -239,7 +253,7 @@ export default function AttendanceSheet({ data, projectId: fixedProject }) {
       {pickerOpen && <StaffPicker key={projectId} projectId={projectId} workers={allWorkers} roster={roster} onClose={() => setPickerOpen(false)} onSaved={() => setPickerOpen(false)} />}
       <Modal
         open={!!noteEdit}
-        title="Why absent?"
+        title="Reason for absence (optional)"
         subtitle={noteEdit ? `${noteEdit.name} · ${noteEdit.date}` : ''}
         width={460}
         onClose={() => setNoteEdit(null)}

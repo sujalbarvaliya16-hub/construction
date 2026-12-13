@@ -469,3 +469,11 @@ td .mb-added + .mb-added { display: flex; margin-top: 2px; }
 .day-btn.A.on{background:#fde8ec;border-color:#d6375b;color:#b01e40;font-weight:600}
 @media (max-width:640px){.day-row{flex-wrap:wrap}.day-btns{width:100%;justify-content:stretch}.day-btn{flex:1}}
 .day-row .party-avatar{background:#7c5cdb;margin-right:0}
+
+.day-split{position:relative;display:inline-flex}
+.day-split .day-btn:first-child{border-top-right-radius:0;border-bottom-right-radius:0}
+.day-split .day-caret{border-top-left-radius:0;border-bottom-left-radius:0;border-left:0;padding:6px 7px}
+.day-menu{position:absolute;right:0;top:100%;margin-top:4px;z-index:30;min-width:150px;background:#fff;border:1px solid var(--line,#e2e0ee);border-radius:10px;box-shadow:0 8px 24px rgba(31,29,43,.14);padding:4px;display:flex;flex-direction:column}
+.day-menu button{border:0;background:none;text-align:left;padding:8px 10px;border-radius:6px;font-size:13px;cursor:pointer}
+.day-menu button:hover{background:#f4f2fb}
+.day-menu button.on{font-weight:600;color:#b01e40}

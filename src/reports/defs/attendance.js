@@ -12,7 +12,7 @@ const fMonth = { key: 'month', label: 'Month', type: 'select' };
 const fStatus = { key: 'status', label: 'Status', type: 'select' };
 
 const SHIFT = 8;
-const days = (a) => (a.status === 'Present' ? 1 : a.status === 'Half Day' ? 0.5 : 0);
+const days = (a) => (a.status === 'Present' || a.status === 'Paid Leave' ? 1 : a.status === 'Half Day' ? 0.5 : 0);
 const WAGE_PAY = ['Payment Out', 'Other Expense'];
 
 // One row per attendance mark, with the worker and project filled in.
@@ -44,8 +44,8 @@ function monthly(d, byProject) {
   const m = {};
   marks(d).forEach((r) => {
     const k = r.worker + '|' + r.month + (byProject ? '|' + r.project : '');
-    const x = (m[k] = m[k] || { worker: r.worker, party_id: r.party_id, designation: r.designation, month: r.month, date: r.month + '-01', project: byProject ? r.project : '', present: 0, half: 0, absent: 0, days: 0, hours: 0, ot: 0, wage: 0 });
-    if (r.status === 'Present') x.present++; else if (r.status === 'Half Day') x.half++; else x.absent++;
+    const x = (m[k] = m[k] || { worker: r.worker, party_id: r.party_id, designation: r.designation, month: r.month, date: r.month + '-01', project: byProject ? r.project : '', present: 0, half: 0, absent: 0, leave: 0, off: 0, days: 0, hours: 0, ot: 0, wage: 0 });
+    if (r.status === 'Present') x.present++; else if (r.status === 'Half Day') x.half++; else if (r.status === 'Paid Leave') x.leave++; else if (r.status === 'Week Off') x.off++; else x.absent++;
     x.days += r.days; x.hours += r.hours; x.ot += r.ot; x.wage += r.wage;
   });
   return Object.values(m);
@@ -64,7 +64,7 @@ export const attendanceReports = [
     tables: T,
     build: (d) => { const paid = paidByWorkerMonth(d); return monthly(d, false).map((r) => ({ ...r, paid: paid[r.worker + '|' + r.month] || 0, balance: r.wage - (paid[r.worker + '|' + r.month] || 0) })); },
     columns: [col('month', 'Month'), col('worker', 'Worker'), col('designation', 'Role'), col('present', 'Present', 'number', { total: true }), col('half', 'Half day', 'number', { total: true }),
-      col('absent', 'Absent', 'number', { total: true }), col('days', 'Paid days', 'number', { total: true }), col('hours', 'Hours', 'number', { total: true }),
+      col('absent', 'Absent', 'number', { total: true }), col('leave', 'Paid leave', 'number', { total: true }), col('off', 'Week off', 'number', { total: true }), col('days', 'Paid days', 'number', { total: true }), col('hours', 'Hours', 'number', { total: true }),
       col('wage', 'Wages earned', 'money', { total: true }), col('paid', 'Paid', 'money', { total: true }), col('balance', 'Balance', 'money', { total: true, signed: true })],
     filters: [fDate, fWorker, fMonth], defaultSort: { key: 'month', dir: 'desc' },
     cards: (rows) => [...wageCards(rows), { label: 'Paid', value: sum(rows, 'paid'), format: 'money', tone: 'positive' }, { label: 'Balance', value: sum(rows, 'balance'), format: 'money', signed: true }],
@@ -105,7 +105,7 @@ export const attendanceReports = [
     tables: T,
     build: (d) => { const paid = paidByWorkerMonth(d); return monthly(d, false).map((r) => { const p = paid[r.worker + '|' + r.month] || 0; return { ...r, paid: p, net: r.wage - p }; }); },
     columns: [col('month', 'Month'), col('worker', 'Worker'), col('party_id', 'ID', 'text', { hidden: true }), col('designation', 'Role'), col('present', 'Present', 'number'), col('half', 'Half day', 'number'),
-      col('absent', 'Absent', 'number'), col('days', 'Paid days', 'number', { total: true }), col('wage', 'Gross wages', 'money', { total: true }), col('paid', 'Advance / paid', 'money', { total: true }),
+      col('absent', 'Absent', 'number'), col('leave', 'Paid leave', 'number'), col('days', 'Paid days', 'number', { total: true }), col('wage', 'Gross wages', 'money', { total: true }), col('paid', 'Advance / paid', 'money', { total: true }),
       col('net', 'Net payable', 'money', { total: true, signed: true })],
     filters: [fWorker, fMonth], defaultSort: { key: 'month', dir: 'desc' },
     cards: (rows) => [{ label: 'Gross wages', value: sum(rows, 'wage'), format: 'money' }, { label: 'Advance / paid', value: sum(rows, 'paid'), format: 'money' }, { label: 'Net payable', value: sum(rows, 'net'), format: 'money', signed: true }],
@@ -154,7 +154,7 @@ export const attendanceReports = [
     tables: T,
     build: (d) => {
       const m = {};
-      marks(d).filter((r) => r.status !== 'Absent').forEach((r) => {
+      marks(d).filter((r) => r.status === 'Present' || r.status === 'Half Day').forEach((r) => {
         const x = (m[r.worker] = m[r.worker] || { worker: r.worker, party_id: r.party_id, marks: 0, days: 0, hours: 0, ot: 0 });
         x.marks++; x.days += r.days; x.hours += r.hours; x.ot += r.ot;
       });
@@ -169,8 +169,8 @@ export const attendanceReports = [
   {
     id: 'leave-application', group: 'payroll', title: 'Leave Application Report',
     description: 'Every day a worker was marked absent, with the reason written when it was marked.',
-    tables: T, build: (d) => marks(d).filter((r) => r.status === 'Absent'),
-    columns: [col('date', 'Date', 'date'), col('worker', 'Worker'), col('project', 'Project'), col('note', 'Reason')],
+    tables: T, build: (d) => marks(d).filter((r) => r.status === 'Absent' || r.status === 'Paid Leave'),
+    columns: [col('date', 'Date', 'date'), col('worker', 'Worker'), col('project', 'Project'), col('status', 'Type', 'status'), col('note', 'Reason')],
     filters: [fDate, fProject, fWorker], defaultSort: { key: 'date', dir: 'desc' },
     cards: (rows) => [{ label: 'Leave days', value: rows.length, format: 'number' }, { label: 'Workers', value: new Set(rows.map((r) => r.worker)).size, format: 'number' }, { label: 'Without a reason', value: rows.filter((r) => !r.note).length, format: 'number' }],
     charts: (rows) => [{ title: 'Leave days by worker', kind: 'bars', format: 'number', items: groupSum(rows, 'worker', null) }],
@@ -199,7 +199,7 @@ export const attendanceReports = [
     tables: T,
     build: (d) => {
       const m = {};
-      marks(d).filter((r) => r.status !== 'Absent').forEach((r) => {
+      marks(d).filter((r) => r.status === 'Present' || r.status === 'Half Day').forEach((r) => {
         const k = r.project + '|' + r.date;
         const x = (m[k] = m[k] || { date: r.date, project: r.project, workers: 0, man_days: 0, hours: 0, wage: 0 });
         x.workers++; x.man_days += r.days; x.hours += r.hours; x.wage += r.wage;
