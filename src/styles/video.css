@@ -455,3 +455,17 @@ td .mb-added + .mb-added { display: flex; margin-top: 2px; }
 .week-cal{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:52px;height:46px;border:1px solid var(--line,#e2e0ee);border-radius:8px;background:#fff;cursor:pointer;font-size:11px;color:var(--muted,#6b6880)}
 .week-cal svg{width:15px;height:15px}
 .week-cal input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+
+/* Attendance: one-day list */
+.day-count{font-size:13px}
+.day-list{padding:4px 8px 8px}
+.day-row{display:flex;align-items:center;gap:12px;padding:12px 8px;border-top:1px solid var(--line,#ece9f6)}
+.day-row:first-child{border-top:0}
+.day-btns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.day-btn{padding:6px 12px;border-radius:8px;border:1px solid var(--line,#d9d6e8);background:#fff;font-size:13px;cursor:pointer;color:var(--ink,#1f1d2b)}
+.day-btn:disabled{opacity:.4;cursor:default}
+.day-btn.P.on{background:#e6f6ee;border-color:#1f9d6b;color:#137a50;font-weight:600}
+.day-btn.H.on{background:#fff2e0;border-color:#e19a2e;color:#a86512;font-weight:600}
+.day-btn.A.on{background:#fde8ec;border-color:#d6375b;color:#b01e40;font-weight:600}
+@media (max-width:640px){.day-row{flex-wrap:wrap}.day-btns{width:100%;justify-content:stretch}.day-btn{flex:1}}
+.day-row .party-avatar{background:#7c5cdb;margin-right:0}

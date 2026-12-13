@@ -21,13 +21,6 @@ function dailyWageFor(w) {
 
 const iso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const part = (d) => ({ day: d.slice(8), mon: MONTH[Number(d.slice(5, 7)) - 1], year: d.slice(0, 4) });
-// "07 – 13" over "Dec 2026"; across two months "28 Nov – 04 Dec" over "2026".
-function weekLabel(first, last) {
-  const a = part(first), b = part(last);
-  if (a.mon === b.mon && a.year === b.year) return { top: `${a.day} – ${b.day}`, bottom: `${b.mon} ${b.year}` };
-  return { top: `${a.day} ${a.mon} – ${b.day} ${b.mon}`, bottom: a.year === b.year ? b.year : `${a.year} – ${b.year}` };
-}
 
 function StaffPicker({ projectId, workers, roster, onClose, onSaved }) {
   const [checked, setChecked] = useState(() => new Set(roster.filter((id) => workers.some((w) => w.id === id))));
@@ -113,11 +106,12 @@ function StaffPicker({ projectId, workers, roster, onClose, onSaved }) {
   );
 }
 
-// Week sheet: click a cell to cycle Present → Half day → Absent → blank.
+// Day sheet: one day at a time. Tap Present / Half Day / Absent for each worker (tap again to clear).
 export default function AttendanceSheet({ data, projectId: fixedProject }) {
   const ongoing = data.projects.filter((p) => p.status === 'Ongoing');
   const [projectId, setProjectId] = useState(fixedProject || ongoing[0]?.id || data.projects[0]?.id);
-  const [weekEnd, setWeekEnd] = useState(todayISO());
+  const [day, setDay] = useState(todayISO());
+  const [q, setQ] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [noteEdit, setNoteEdit] = useState(null);
 
@@ -126,39 +120,35 @@ export default function AttendanceSheet({ data, projectId: fixedProject }) {
     setNoteEdit(null);
   }, [projectId]);
 
-  const days = useMemo(() => {
-    const end = new Date(weekEnd);
-    return Array.from({ length: 7 }, (_, i) => iso(new Date(end.getFullYear(), end.getMonth(), end.getDate() - 6 + i)));
-  }, [weekEnd]);
-
   const hasProject = Boolean(projectId);
   const allWorkers = data.parties.filter((p) => p.type === 'Worker');
   const project = data.projects.find((p) => p.id === projectId) || null;
   // Staff are chosen per project: a project with no list yet starts with nobody on it.
   const roster = Array.isArray(project?.worker_ids) ? project.worker_ids : [];
   const workers = allWorkers.filter((w) => roster.includes(w.id));
+  const needle = q.trim().toLowerCase();
+  const shown = workers.filter((w) => !needle || (w.name || '').toLowerCase().includes(needle));
   const marks = useMemo(() => {
     const m = {};
-    data.attendance.filter((a) => a.project_id === projectId && days.includes(a.date)).forEach((a) => (m[a.worker_id + '|' + a.date] = a));
+    data.attendance.filter((a) => a.project_id === projectId && a.date === day).forEach((a) => (m[a.worker_id] = a));
     return m;
-  }, [data.attendance, projectId, days]);
+  }, [data.attendance, projectId, day]);
 
-  async function cycle(workerId, day) {
-    const cur = marks[workerId + '|' + day];
+  async function setStatus(workerId, status) {
+    const cur = marks[workerId];
     const worker = data.parties.find((p) => p.id === workerId);
-    const next = NEXT[cur?.status || ''];
-    if (cur?.status === 'Absent') {
-      setNoteEdit({ workerId, name: worker?.name || 'Worker', date: day, rowId: cur.id, note: cur.note || '' });
+    if (cur?.status === status) {
+      if (status === 'Absent') setNoteEdit({ workerId, name: worker?.name || 'Worker', date: day, rowId: cur.id, note: cur.note || '' });
+      else await deleteRow('attendance', cur.id);
       return;
     }
-    if (next === 'Absent') {
+    if (status === 'Absent') {
       setNoteEdit({ workerId, name: worker?.name || 'Worker', date: day, rowId: cur?.id ?? null, note: '' });
       return;
     }
     const pay = dailyWageFor(worker);
-    const fields = { status: next, hours: next === 'Present' ? 8 : next === 'Half Day' ? 4 : 0, wage: next === 'Present' ? pay : next === 'Half Day' ? pay / 2 : 0, note: null };
-    if (!next) await deleteRow('attendance', cur.id);
-    else if (cur) await updateRow('attendance', cur.id, fields);
+    const fields = { status, hours: status === 'Present' ? 8 : 4, wage: status === 'Present' ? pay : pay / 2, note: null };
+    if (cur) await updateRow('attendance', cur.id, fields);
     else await createRow('attendance', { project_id: projectId, task_id: null, worker_id: workerId, date: day, ...fields });
   }
 
@@ -184,11 +174,15 @@ export default function AttendanceSheet({ data, projectId: fixedProject }) {
   }
 
   const shift = (n) => {
-    const d = new Date(weekEnd);
-    setWeekEnd(iso(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)));
+    const d = new Date(day);
+    const next = iso(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n));
+    setDay(next > todayISO() ? todayISO() : next);
   };
-  const weekWages = Object.values(marks).reduce((a, m) => a + (m.wage || 0), 0);
-  const manDays = Object.values(marks).reduce((a, m) => a + (m.status === 'Present' ? 1 : m.status === 'Half Day' ? 0.5 : 0), 0);
+  const list = workers.map((w) => marks[w.id]).filter(Boolean);
+  const count = (s) => list.filter((m) => m.status === s).length;
+  const wages = list.reduce((a, m) => a + (m.wage || 0), 0);
+  const dt = new Date(day);
+  const isToday = day === todayISO();
 
   return (
     <div className="card table-card">
@@ -199,65 +193,48 @@ export default function AttendanceSheet({ data, projectId: fixedProject }) {
           </select>
         )}
         <div className="week-nav">
-          <button className="week-arrow" onClick={() => shift(-7)} aria-label="Previous week"><ChevronLeft /></button>
-          <div className="week-chip" title={`${days[0]} to ${days[6]}`}><b>{weekLabel(days[0], days[6]).top}</b><span>{weekLabel(days[0], days[6]).bottom}</span></div>
-          <button className="week-arrow" onClick={() => shift(7)} aria-label="Next week" disabled={weekEnd >= todayISO()}><ChevronRight /></button>
+          <button className="week-arrow" onClick={() => shift(-1)} aria-label="Previous day"><ChevronLeft /></button>
+          <div className="week-chip" title={day}><b>{String(dt.getDate()).padStart(2, '0')}</b><span>{DAY[dt.getDay()]}{isToday ? ' · Today' : ''}</span></div>
+          <button className="week-arrow" onClick={() => shift(1)} aria-label="Next day" disabled={day >= todayISO()}><ChevronRight /></button>
           <label className="week-cal" title="Pick a date">
             <CalendarDays />
-            <span>{part(days[6]).mon}</span>
-            <input type="date" max={todayISO()} value={weekEnd} onClick={(e) => e.target.showPicker?.()} onChange={(e) => e.target.value && setWeekEnd(e.target.value > todayISO() ? todayISO() : e.target.value)} aria-label="Go to date" />
+            <span>{MONTH[dt.getMonth()]} {String(dt.getFullYear()).slice(2)}</span>
+            <input type="date" max={todayISO()} value={day} onClick={(e) => e.target.showPicker?.()} onChange={(e) => e.target.value && setDay(e.target.value > todayISO() ? todayISO() : e.target.value)} aria-label="Go to date" />
           </label>
         </div>
         {hasProject && (
           <button className="btn btn-sm" onClick={() => setPickerOpen(true)}><Users /> Select staff</button>
         )}
-        <span className="hint">Click a box: P = present, H = half day, A = absent</span>
-        <span className="count" style={{ marginLeft: 'auto' }}>{manDays} man-days · {money(weekWages)} wages</span>
+        <label className="search staff-search" style={{ flex: '1 1 160px', minWidth: 140 }}>
+          <Search />
+          <input className="input" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+        </label>
+        <span className="count day-count" style={{ marginLeft: 'auto' }}>
+          <b>{count('Present')} Present</b> · {count('Half Day')} Half day · {count('Absent')} Absent · {money(wages)} wages
+        </span>
       </div>
-      <div className="table-wrap">
-        <table className="att-grid">
-          <thead>
-            <tr>
-              <th style={{ cursor: 'default' }}>Worker</th>
-              {days.map((d) => <th key={d} className="right" style={{ textAlign: 'center', cursor: 'default' }}>{DAY[new Date(d).getDay()]}<br /><span className="muted">{d.slice(8)}{(d === days[0] || d.slice(8) === '01') ? ' ' + part(d).mon : ''}</span></th>)}
-              <th className="right" style={{ cursor: 'default' }}>Days</th>
-              <th className="right actions" style={{ cursor: 'default' }}>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {workers.length === 0 && (
-              <tr><td colSpan={10} className="muted">No staff on this project yet. Use Select staff to add workers.</td></tr>
-            )}
-            {workers.map((w) => {
-              const total = days.reduce((a, d) => { const s = marks[w.id + '|' + d]?.status; return a + (s === 'Present' ? 1 : s === 'Half Day' ? 0.5 : 0); }, 0);
-              return (
-                <tr key={w.id}>
-                  <td className="nowrap">
-                    {w.name}
-                    {w.designation ? <div className="muted">{w.designation}</div> : null}
-                  </td>
-                  {days.map((d) => {
-                    const m = marks[w.id + '|' + d];
-                    const s = m?.status;
-                    return (
-                      <td key={d} className="att">
-                        <button className={'att-btn ' + (CODE[s] || '') + (s === 'Absent' && m?.note ? ' has-note' : '')} title={s === 'Absent' ? (m.note || 'Absent') : undefined} onClick={() => cycle(w.id, d)} disabled={d > todayISO()} aria-label={`${w.name} ${d}: ${s || 'not marked'}`}>
-                          {CODE[s] || '·'}
-                        </button>
-                      </td>
-                    );
-                  })}
-                  <td className="right num">{total}</td>
-                  <td className="right nowrap row-actions">
-                    {hasProject && (
-                      <button className="btn btn-ghost icon-btn btn-sm" title="Remove from project" aria-label={`Remove ${w.name} from this project`} onClick={() => removeFromProject(w)}><UserMinus /></button>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      <div className="day-list">
+        {workers.length === 0 && <div className="staff-empty">No staff on this project yet. Use Select staff to add workers.</div>}
+        {workers.length > 0 && shown.length === 0 && <div className="staff-empty">No workers match.</div>}
+        {shown.map((w) => {
+          const m = marks[w.id];
+          const s = m?.status;
+          return (
+            <div key={w.id} className="day-row">
+              <span className="party-avatar">{initials(w.name)}</span>
+              <div className="grow">
+                <div style={{ fontWeight: 600 }}>{w.name}</div>
+                <div className="staff-meta">{w.designation || 'Worker'}{s === 'Absent' && m?.note ? ` · ${m.note}` : ''}{m?.wage ? ` · ${money(m.wage)}` : ''}</div>
+              </div>
+              <div className="day-btns">
+                {[['Present', 'Present', 'P'], ['Half Day', 'Half day', 'H'], ['Absent', 'Absent', 'A']].map(([st, label, c]) => (
+                  <button key={st} className={'day-btn ' + c + (s === st ? ' on' : '')} onClick={() => setStatus(w.id, st)} disabled={day > todayISO()} aria-pressed={s === st} aria-label={`${w.name}: ${label}`}>{label}</button>
+                ))}
+              </div>
+              <button className="btn btn-ghost icon-btn btn-sm" title="Remove from project" aria-label={`Remove ${w.name} from this project`} onClick={() => removeFromProject(w)}><UserMinus /></button>
+            </div>
+          );
+        })}
       </div>
       {pickerOpen && <StaffPicker key={projectId} projectId={projectId} workers={allWorkers} roster={roster} onClose={() => setPickerOpen(false)} onSaved={() => setPickerOpen(false)} />}
       <Modal
