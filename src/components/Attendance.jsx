@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, UserMinus } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight, UserMinus, Users, Search } from 'lucide-react';
 import { createRow, updateRow, deleteRow } from '../data/db.js';
 import { money, todayISO } from '../utils/format.js';
+import { Drawer, Modal } from './ui.jsx';
+import { initials } from './ProjectHeader.jsx';
 
 const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const NEXT = { '': 'Present', Present: 'Half Day', 'Half Day': 'Absent', Absent: '' };
@@ -19,13 +21,102 @@ function dailyWageFor(w) {
 
 const iso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
+function StaffPicker({ projectId, workers, roster, onClose, onSaved }) {
+  const [checked, setChecked] = useState(() => new Set(roster === null ? workers.map((w) => w.id) : roster.filter((id) => workers.some((w) => w.id === id))));
+  const [q, setQ] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const needle = q.trim().toLowerCase();
+  const list = workers.filter((w) => {
+    if (!needle) return true;
+    return (w.name || '').toLowerCase().includes(needle) || (w.designation || '').toLowerCase().includes(needle);
+  });
+
+  function toggle(id) {
+    setChecked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAll() {
+    const allVisible = list.every((w) => checked.has(w.id));
+    setChecked((prev) => {
+      const next = new Set(prev);
+      if (allVisible) list.forEach((w) => next.delete(w.id));
+      else list.forEach((w) => next.add(w.id));
+      return next;
+    });
+  }
+
+  async function save() {
+    setSaving(true);
+    try {
+      const ids = workers.filter((w) => checked.has(w.id)).map((w) => w.id);
+      await updateRow('projects', projectId, { worker_ids: ids });
+      onSaved();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const allChecked = list.length > 0 && list.every((w) => checked.has(w.id));
+
+  return (
+    <Drawer
+      open
+      title="Select site staff payroll"
+      subtitle={`${checked.size} of ${workers.length} selected`}
+      onClose={onClose}
+      width={480}
+      footer={
+        <>
+          <button className="btn" onClick={onClose}>Cancel</button>
+          <div style={{ flex: 1 }} />
+          <button className="btn btn-primary" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
+        </>
+      }
+    >
+      <label className="search staff-search" style={{ width: '100%', display: 'flex' }}>
+        <Search />
+        <input className="input" placeholder="Search workers" value={q} onChange={(e) => setQ(e.target.value)} />
+      </label>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+        <span className="muted">{list.length} workers</span>
+        <button className="btn btn-sm" onClick={toggleAll}>{allChecked ? 'None' : 'All'}</button>
+      </div>
+      <div className="staff-list">
+        {list.map((w) => (
+          <label key={w.id} className="staff-row">
+            <input type="checkbox" checked={checked.has(w.id)} onChange={() => toggle(w.id)} />
+            <span className="party-avatar">{initials(w.name)}</span>
+            <span className="grow">
+              <span style={{ display: 'block', fontWeight: 600 }}>{w.name}</span>
+              <span className="staff-meta">{w.designation || 'Worker'}</span>
+            </span>
+            <span className="staff-pay">{w.salary_type || 'Daily'}</span>
+          </label>
+        ))}
+        {list.length === 0 && <div className="staff-empty">No workers match.</div>}
+      </div>
+    </Drawer>
+  );
+}
+
 // Week sheet: click a cell to cycle Present → Half day → Absent → blank.
 export default function AttendanceSheet({ data, projectId: fixedProject }) {
   const ongoing = data.projects.filter((p) => p.status === 'Ongoing');
   const [projectId, setProjectId] = useState(fixedProject || ongoing[0]?.id || data.projects[0]?.id);
   const [weekEnd, setWeekEnd] = useState(todayISO());
-  const removedIds = (p) => (Array.isArray(p.removed_project_ids) ? p.removed_project_ids : []);
-  const [showRemoved, setShowRemoved] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [noteEdit, setNoteEdit] = useState(null);
+
+  useEffect(() => {
+    setPickerOpen(false);
+    setNoteEdit(null);
+  }, [projectId]);
 
   const days = useMemo(() => {
     const end = new Date(weekEnd);
@@ -33,8 +124,10 @@ export default function AttendanceSheet({ data, projectId: fixedProject }) {
   }, [weekEnd]);
 
   const hasProject = Boolean(projectId);
-  const workers = data.parties.filter((p) => p.type === 'Worker' && !(hasProject && removedIds(p).includes(projectId)));
-  const removedWorkers = hasProject ? data.parties.filter((p) => p.type === 'Worker' && removedIds(p).includes(projectId)) : [];
+  const allWorkers = data.parties.filter((p) => p.type === 'Worker');
+  const project = data.projects.find((p) => p.id === projectId) || null;
+  const roster = Array.isArray(project?.worker_ids) ? project.worker_ids : null; // null = legacy: show all
+  const workers = roster === null ? allWorkers : allWorkers.filter((w) => roster.includes(w.id));
   const marks = useMemo(() => {
     const m = {};
     data.attendance.filter((a) => a.project_id === projectId && days.includes(a.date)).forEach((a) => (m[a.worker_id + '|' + a.date] = a));
@@ -43,26 +136,43 @@ export default function AttendanceSheet({ data, projectId: fixedProject }) {
 
   async function cycle(workerId, day) {
     const cur = marks[workerId + '|' + day];
-    const next = NEXT[cur?.status || ''];
     const worker = data.parties.find((p) => p.id === workerId);
+    const next = NEXT[cur?.status || ''];
+    if (cur?.status === 'Absent') {
+      setNoteEdit({ workerId, name: worker?.name || 'Worker', date: day, rowId: cur.id, note: cur.note || '' });
+      return;
+    }
+    if (next === 'Absent') {
+      setNoteEdit({ workerId, name: worker?.name || 'Worker', date: day, rowId: cur?.id ?? null, note: '' });
+      return;
+    }
     const pay = dailyWageFor(worker);
-    const fields = {
-      status: next,
-      hours: next === 'Present' ? 8 : next === 'Half Day' ? 4 : 0,
-      wage: next === 'Present' ? pay : next === 'Half Day' ? pay / 2 : 0,
-    };
+    const fields = { status: next, hours: next === 'Present' ? 8 : next === 'Half Day' ? 4 : 0, wage: next === 'Present' ? pay : next === 'Half Day' ? pay / 2 : 0, note: null };
     if (!next) await deleteRow('attendance', cur.id);
     else if (cur) await updateRow('attendance', cur.id, fields);
     else await createRow('attendance', { project_id: projectId, task_id: null, worker_id: workerId, date: day, ...fields });
   }
 
+  async function saveAbsence() {
+    if (!noteEdit) return;
+    const note = noteEdit.note.trim() || null;
+    const fields = { status: 'Absent', hours: 0, wage: 0, note };
+    if (noteEdit.rowId) await updateRow('attendance', noteEdit.rowId, fields);
+    else await createRow('attendance', { project_id: projectId, task_id: null, worker_id: noteEdit.workerId, date: noteEdit.date, ...fields });
+    setNoteEdit(null);
+  }
+  async function clearAbsence() {
+    if (noteEdit?.rowId) await deleteRow('attendance', noteEdit.rowId);
+    setNoteEdit(null);
+  }
+
   async function removeFromProject(w) {
     if (!hasProject) return;
     if (!confirm(`Remove ${w.name} from this project? Past attendance and wages are kept.`)) return;
-    await updateRow('parties', w.id, { removed_project_ids: [...new Set([...removedIds(w), projectId])] });
-  }
-  async function addBack(w) {
-    await updateRow('parties', w.id, { removed_project_ids: removedIds(w).filter((id) => id !== projectId) });
+    const allIds = allWorkers.map((x) => x.id);
+    const base = roster === null ? allIds : roster;
+    const ids = [...new Set(base.filter((id) => id !== w.id))].filter((id) => allIds.includes(id));
+    await updateRow('projects', projectId, { worker_ids: ids });
   }
 
   const shift = (n) => {
@@ -85,23 +195,12 @@ export default function AttendanceSheet({ data, projectId: fixedProject }) {
           <span className="count">{days[0]} → {days[6]}</span>
           <button className="btn btn-sm icon-btn" onClick={() => shift(7)} aria-label="Next week" disabled={weekEnd >= todayISO()}><ChevronRight /></button>
         </div>
-        <span className="hint">Click a box: P = present, H = half day, A = absent</span>
-        {removedWorkers.length > 0 && (
-          <button className="btn btn-sm" onClick={() => setShowRemoved((v) => !v)}>Removed ({removedWorkers.length})</button>
+        {hasProject && (
+          <button className="btn btn-sm" onClick={() => setPickerOpen(true)}><Users /> Select staff</button>
         )}
+        <span className="hint">Click a box: P = present, H = half day, A = absent</span>
         <span className="count" style={{ marginLeft: 'auto' }}>{manDays} man-days · {money(weekWages)} wages</span>
       </div>
-      {showRemoved && removedWorkers.length > 0 && (
-        <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--border)', display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
-          <span className="muted">No longer shown in this project:</span>
-          {removedWorkers.map((w) => (
-            <span key={w.id} className="inline-form">
-              <span>{w.name}</span>
-              <button type="button" className="btn btn-sm btn-ghost" onClick={() => addBack(w)}>Add back</button>
-            </span>
-          ))}
-        </div>
-      )}
       <div className="table-wrap">
         <table className="att-grid">
           <thead>
@@ -114,7 +213,7 @@ export default function AttendanceSheet({ data, projectId: fixedProject }) {
           </thead>
           <tbody>
             {workers.length === 0 && (
-              <tr><td colSpan={10} className="muted">No workers on this project.</td></tr>
+              <tr><td colSpan={10} className="muted">No staff on this project yet. Use Select staff to add workers.</td></tr>
             )}
             {workers.map((w) => {
               const total = days.reduce((a, d) => { const s = marks[w.id + '|' + d]?.status; return a + (s === 'Present' ? 1 : s === 'Half Day' ? 0.5 : 0); }, 0);
@@ -125,10 +224,11 @@ export default function AttendanceSheet({ data, projectId: fixedProject }) {
                     {w.designation ? <div className="muted">{w.designation}</div> : null}
                   </td>
                   {days.map((d) => {
-                    const s = marks[w.id + '|' + d]?.status;
+                    const m = marks[w.id + '|' + d];
+                    const s = m?.status;
                     return (
                       <td key={d} className="att">
-                        <button className={'att-btn ' + (CODE[s] || '')} onClick={() => cycle(w.id, d)} disabled={d > todayISO()} aria-label={`${w.name} ${d}: ${s || 'not marked'}`}>
+                        <button className={'att-btn ' + (CODE[s] || '') + (s === 'Absent' && m?.note ? ' has-note' : '')} title={s === 'Absent' ? (m.note || 'Absent') : undefined} onClick={() => cycle(w.id, d)} disabled={d > todayISO()} aria-label={`${w.name} ${d}: ${s || 'not marked'}`}>
                           {CODE[s] || '·'}
                         </button>
                       </td>
@@ -146,6 +246,33 @@ export default function AttendanceSheet({ data, projectId: fixedProject }) {
           </tbody>
         </table>
       </div>
+      {pickerOpen && <StaffPicker key={projectId} projectId={projectId} workers={allWorkers} roster={roster} onClose={() => setPickerOpen(false)} onSaved={() => setPickerOpen(false)} />}
+      <Modal
+        open={!!noteEdit}
+        title="Why absent?"
+        subtitle={noteEdit ? `${noteEdit.name} · ${noteEdit.date}` : ''}
+        width={460}
+        onClose={() => setNoteEdit(null)}
+        footer={
+          <>
+            {noteEdit?.rowId ? <button className="btn btn-ghost" onClick={clearAbsence}>Clear</button> : null}
+            <div style={{ flex: 1 }} />
+            <button className="btn" onClick={() => setNoteEdit(null)}>Cancel</button>
+            <button className="btn btn-primary" onClick={saveAbsence}>Save</button>
+          </>
+        }
+      >
+        {noteEdit && (
+          <>
+            <div className="inline-form" style={{ marginBottom: 10 }}>
+              {['Sick', 'Personal', 'No show'].map((r) => (
+                <button key={r} type="button" className="btn btn-sm" onClick={() => setNoteEdit((n) => ({ ...n, note: r }))}>{r}</button>
+              ))}
+            </div>
+            <textarea className="input" rows={3} autoFocus placeholder="e.g. sick leave, family function, no transport" value={noteEdit.note} onChange={(e) => setNoteEdit((n) => ({ ...n, note: e.target.value }))} />
+          </>
+        )}
+      </Modal>
     </div>
   );
 }

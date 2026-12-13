@@ -108,7 +108,7 @@ export default function Projects() {
         initial={{ status: 'Ongoing', start_date: todayISO() }}
         submitLabel="Create project"
         onClose={() => setAdding(false)}
-        onSubmit={(v) => createRow('projects', { ...v, code: nextNumber(data.projects, 'code', 'PRJ'), budget: Number(v.budget) || 0 })}
+        onSubmit={(v) => createRow('projects', { ...v, worker_ids: [], code: nextNumber(data.projects, 'code', 'PRJ'), budget: Number(v.budget) || 0 })}
       />
     </div>
   );

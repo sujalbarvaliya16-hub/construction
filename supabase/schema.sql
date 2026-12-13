@@ -37,7 +37,8 @@ create table projects (
   status text default 'Ongoing',   -- Ongoing | Completed | On Hold
   start_date date,
   end_date date,
-  budget numeric default 0
+  budget numeric default 0,
+  worker_ids jsonb
 );
 
 create table cost_codes (
@@ -178,7 +179,8 @@ create table attendance (
   date date not null,
   status text,                     -- Present | Half Day | Absent
   hours numeric,
-  wage numeric
+  wage numeric,
+  note text
 );
 
 create table todos (
@@ -253,8 +255,8 @@ alter table parties add column if not exists designation text;
 alter table parties add column if not exists employee_id text;
 alter table parties add column if not exists leave_template text;
 alter table parties add column if not exists cost_code_id uuid references cost_codes(id);
-alter table parties add column if not exists removed_project_ids jsonb default '[]'::jsonb;  -- project ids this worker is removed from
 alter table projects add column if not exists pinned boolean default false;
+alter table projects add column if not exists worker_ids jsonb;  -- explicit site roster; null = legacy (show all), [] = no workers
 alter table transactions add column if not exists to_party_id uuid references parties(id);    -- party-to-party payment, journal entry
 alter table transactions add column if not exists to_project_id uuid references projects(id); -- material transfer
 alter table transactions add column if not exists work_order_id uuid;                          -- sub con bill
@@ -271,6 +273,7 @@ alter table payment_requests add column if not exists work_order_id uuid;
 alter table measurements add column if not exists work_order_id uuid;
 alter table measurements add column if not exists wo_item_id text;
 alter table measurements add column if not exists deduct boolean default false;
+alter table attendance add column if not exists note text;  -- reason when Absent
 
 create table if not exists work_orders (
   id uuid primary key default gen_random_uuid(),

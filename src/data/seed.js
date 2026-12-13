@@ -92,6 +92,7 @@ export function buildSeedData() {
   const projects = projectSeed.map(([name, location, ci, status, budget], i) => ({
     id: uid(), code: 'PRJ-' + (101 + i), name, client_id: clients[ci].id, location, status,
     start_date: ymd(daysAgo(int(260, 360))), end_date: ymd(addDays(today, int(-30, 200))), budget,
+    worker_ids: [],
   }));
   const active = projects.filter((p) => p.status !== 'On Hold');
 
@@ -369,6 +370,7 @@ export function buildSeedData() {
   // attendance: last 45 days on ongoing projects
   projects.filter((p) => p.status === 'Ongoing').forEach((p) => {
     const crew = workers.slice().sort(() => r() - 0.5).slice(0, int(3, 6));
+    p.worker_ids = crew.map((w) => w.id);
     const ptasks = tasksOf(p.id).filter((t) => t.status === 'In Progress');
     for (let d = 45; d >= 1; d--) {
       const date = daysAgo(d);
