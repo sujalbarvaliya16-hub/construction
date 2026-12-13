@@ -10,6 +10,20 @@ import { CORE } from './Dashboard.jsx';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
+const salaryDefaults = (type) => ({
+  salary_type: type === 'Staff' ? 'Monthly' : 'Daily',
+  salary_amount: type === 'Staff' ? 30000 : 650,
+  shift_start: '09:00',
+  shift_end: '18:00',
+  shift_hours: 8,
+  overtime_basis: 'Fixed',
+  overtime_rate: 0,
+  designation: type === 'Staff' ? 'Staff' : 'Labour',
+  employee_id: '',
+  leave_template: '',
+  cost_code_id: '',
+});
+
 export default function Team() {
   const { data } = useData([...CORE, 'attendance']);
   const [tab, setTab] = useTabParam('attendance');
@@ -26,6 +40,9 @@ export default function Team() {
       const paid = data.transactions.filter((t) => t.type === 'Payment Out' && t.party_id === w.id && t.date.startsWith(month)).reduce((s, t) => s + t.amount, 0);
       return {
         id: w.id, name: w.name, type: w.type, phone: w.phone,
+        designation: w.designation,
+        salary_type: w.salary_type,
+        salary_amount: w.salary_amount,
         present: mine.filter((a) => a.status === 'Present').length, half: mine.filter((a) => a.status === 'Half Day').length, absent: mine.filter((a) => a.status === 'Absent').length,
         man_days: mine.reduce((s, a) => s + (a.status === 'Present' ? 1 : a.status === 'Half Day' ? 0.5 : 0), 0),
         earned, paid, due: earned - paid, projects: [...new Set(mine.map((a) => a.project_id))].length,
@@ -62,6 +79,9 @@ export default function Team() {
           }
           columns={[
             { key: 'name', label: 'Name' },
+            { key: 'designation', label: 'Designation', render: (r) => r.designation || '—' },
+            { key: 'salary_type', label: 'Payroll type', render: (r) => r.salary_type || '—' },
+            { key: 'salary_amount', label: 'Salary', type: 'money', render: (r) => (r.salary_amount === '' || r.salary_amount == null) ? '—' : money(r.salary_amount) },
             { key: 'present', label: 'Present', type: 'number' },
             { key: 'half', label: 'Half days', type: 'number' },
             { key: 'absent', label: 'Absent', type: 'number' },
@@ -85,14 +105,34 @@ export default function Team() {
             { key: 'name', label: 'Name' },
             { key: 'pid', label: 'ID' },
             { key: 'type', label: 'Type' },
+            { key: 'designation', label: 'Designation', render: (r) => r.designation || '—' },
+            { key: 'salary_type', label: 'Payroll type', render: (r) => r.salary_type || '—' },
+            { key: 'salary_amount', label: 'Salary', type: 'money', render: (r) => (r.salary_amount === '' || r.salary_amount == null) ? '—' : money(r.salary_amount) },
             { key: 'phone', label: 'Phone' },
           ]}
         />
       )}
 
       {form?.kind === 'person' && (
-        <FormDrawer open title={form.row ? 'Edit worker' : 'Add worker'} initial={form.row || { type: 'Worker' }}
-          fields={[{ key: 'name', label: 'Name', required: true }, { key: 'type', label: 'Type', type: 'select', options: ['Worker', 'Staff'], required: true, half: true }, { key: 'phone', label: 'Phone', half: true }]}
+        <FormDrawer open title={form.row ? 'Edit worker' : 'Add worker'}
+          initial={form.row ? { ...salaryDefaults(form.row.type), ...form.row } : { type: 'Worker', ...salaryDefaults('Worker') }}
+          fields={[
+            { key: 'name', label: 'Name', required: true },
+            { key: 'type', label: 'Type', type: 'select', options: ['Worker', 'Staff'], required: true, half: true },
+            { key: 'phone', label: 'Phone', half: true },
+            { type: 'section', key: 'sec_salary', label: 'Salary details' },
+            { key: 'salary_type', label: 'Payroll type', type: 'select', options: ['Monthly', 'Daily', 'Hourly'], half: true },
+            { key: 'salary_amount', label: 'Amount (₹)', type: 'money', required: true, half: true },
+            { key: 'shift_start', label: 'Shift start', type: 'time', half: true },
+            { key: 'shift_end', label: 'Shift end', type: 'time', half: true },
+            { key: 'shift_hours', label: 'Shift hours', type: 'number', required: true, half: true },
+            { key: 'overtime_basis', label: 'Overtime basis', type: 'select', options: ['Fixed', 'Salary Based'], half: true },
+            { key: 'overtime_rate', label: 'Overtime rate (₹/hr)', type: 'money', half: true },
+            { key: 'employee_id', label: 'Employee ID', half: true },
+            { key: 'designation', label: 'Designation', required: true, placeholder: 'Labour / Karigar / Staff', half: true },
+            { key: 'cost_code_id', label: 'Cost code', type: 'select', half: true, options: data.cost_codes.map((c) => ({ value: c.id, label: c.name })) },
+            { key: 'leave_template', label: 'Leave template' },
+          ]}
           onClose={() => setForm(null)}
           onSubmit={(x) => form.row ? updateRow('parties', form.row.id, x) : createRow('parties', { ...x, pid: nextNumber(data.parties, 'pid', 'PID'), opening_balance: 0 })} />
       )}

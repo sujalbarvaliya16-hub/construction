@@ -4,6 +4,7 @@
 // that runs onto the next page gets its heading row again at the top of that page.
 const PX_PER_MM = 96 / 25.4;
 const SCALE = 2; // drawn at twice the size so the text stays sharp
+let previewCleanup = null;
 
 export const pdfName = (s) => String(s || 'document').replace(/[^\p{L}\p{M}\p{N}\-]+/gu, '_').replace(/_+/g, '_').replace(/^_|_$/g, '') + '.pdf';
 
@@ -91,8 +92,10 @@ export async function downloadPDF(docHtml, filename) {
       first = false;
       y = end;
     }
-    if (isPhone()) readyBar(pdf.output('blob'), filename);
-    else { pdf.save(filename); progress(null); }
+    const blob = pdf.output('blob');
+    progress(null); // clear "Making PDF…" FIRST — it deletes #pdf-bar, which readyBar() re-creates
+    if (isPhone()) readyBar(blob, filename);
+    else previewPDF(blob, filename);
   } catch (e) {
     console.error(e);
     progress(null);
@@ -153,4 +156,76 @@ function readyBar(blob, filename) {
   }
   parts.push(btn('Open', () => window.open(url, '_blank')), btn('✕', close));
   el.replaceChildren(...parts);
+}
+
+// Desktop: show the finished PDF in a viewer first; the file downloads only when asked.
+function previewPDF(blob, filename) {
+  previewCleanup?.();                       // a second export replaces + revokes the previous preview
+  const url = URL.createObjectURL(blob);
+
+  const overlay = document.createElement('div');
+  overlay.id = 'pdf-preview';
+  overlay.style.cssText = 'position:fixed;inset:0;z-index:2100;background:rgba(15,15,25,.6);display:flex;align-items:center;justify-content:center;padding:4vh 2vw';
+
+  const panel = document.createElement('div');
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-modal', 'true');
+  panel.setAttribute('aria-label', filename);
+  panel.style.cssText = 'display:flex;flex-direction:column;width:min(1100px,96vw);height:92vh;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.45)';
+
+  const header = document.createElement('div');
+  header.style.cssText = 'display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #e5e5ef;font:13px/1.3 Poppins,Arial,sans-serif';
+
+  const title = document.createElement('div');
+  title.textContent = filename;
+  title.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:#1e1b2e';
+
+  const button = (label, onClick, style) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.style.cssText = `border:0;border-radius:8px;padding:8px 12px;font:inherit;font-weight:600;cursor:pointer;${style}`;
+    b.onclick = onClick;
+    return b;
+  };
+
+  function close() {
+    if (close.closed) return;
+    close.closed = true;
+    document.removeEventListener('keydown', onKey);
+    overlay.remove();
+    if (previewCleanup === close) previewCleanup = null;
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+  function onKey(e) { if (e.key === 'Escape') close(); }
+
+  const download = () => {                 // downloads WITHOUT closing the preview
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+  const openTab = () => {                  // window.open only on click, so popup blockers allow it
+    const w = window.open(url, '_blank');
+    if (!w) { const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); }
+  };
+
+  header.append(
+    title,
+    button('Download', download, 'background:#6d4aff;color:#fff'),
+    button('Open in new tab', openTab, 'background:#efeaff;color:#1e1b2e'),
+    button('\u2715 Close', close, 'background:#fff;color:#1e1b2e;border:1px solid #d7d7e2'),
+  );
+
+  const frame = document.createElement('iframe');
+  frame.src = url + '#view=FitH';
+  frame.title = filename;
+  frame.style.cssText = 'flex:1;width:100%;border:0;background:#fff';
+
+  panel.append(header, frame);
+  overlay.appendChild(panel);
+  overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) close(); }); // backdrop only
+  document.addEventListener('keydown', onKey);
+  document.body.appendChild(overlay);
+  previewCleanup = close;
+  header.querySelector('button')?.focus?.();
 }

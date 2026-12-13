@@ -242,6 +242,18 @@ alter table parties add column if not exists email text;
 alter table parties add column if not exists bank_name text;
 alter table parties add column if not exists account_no text;
 alter table parties add column if not exists ifsc text;
+alter table parties add column if not exists salary_type text default 'Daily';       -- Monthly | Daily | Hourly
+alter table parties add column if not exists salary_amount numeric default 0;
+alter table parties add column if not exists shift_start text;
+alter table parties add column if not exists shift_end text;
+alter table parties add column if not exists shift_hours numeric default 8;
+alter table parties add column if not exists overtime_basis text default 'Fixed';    -- Fixed | Salary Based
+alter table parties add column if not exists overtime_rate numeric default 0;
+alter table parties add column if not exists designation text;
+alter table parties add column if not exists employee_id text;
+alter table parties add column if not exists leave_template text;
+alter table parties add column if not exists cost_code_id uuid references cost_codes(id);
+alter table parties add column if not exists removed_project_ids jsonb default '[]'::jsonb;  -- project ids this worker is removed from
 alter table projects add column if not exists pinned boolean default false;
 alter table transactions add column if not exists to_party_id uuid references parties(id);    -- party-to-party payment, journal entry
 alter table transactions add column if not exists to_project_id uuid references projects(id); -- material transfer

@@ -119,6 +119,7 @@ export function Modal({ open, title, subtitle, onClose, children, footer, width 
 const opts = (o) => (o || []).map((x) => (typeof x === 'string' ? { value: x, label: x } : x));
 
 export function Field({ field, value, onChange, error }) {
+  if (field.type === 'section') return <div className="form-section">{field.label}</div>;
   const id = 'f_' + field.key;
   let input;
   if (field.type === 'select') {

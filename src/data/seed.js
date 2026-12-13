@@ -61,6 +61,19 @@ export function buildSeedData() {
     address: pick(['Amja, Gandhinagar', 'Kalol, Gandhinagar', 'Sector 21, Gandhinagar', 'Indrapura, Mansa', 'Rampura, Dehgam']),
     ...(['Contractor', 'Labour Contractor', 'Material Supplier'].includes(type)
       ? { bank_name: pick(['SBI', 'Bank of Baroda', 'HDFC Bank']), account_no: String(int(10000000, 99999999)) + String(int(1000, 9999)), ifsc: pick(['SBIN0001234', 'BARB0AMJAXX', 'HDFC0004321']) } : {}),
+    ...(['Worker', 'Staff'].includes(type) ? {
+      salary_type: type === 'Staff' ? 'Monthly' : 'Daily',
+      salary_amount: type === 'Staff' ? 30000 : 650,
+      shift_start: '09:00',
+      shift_end: '18:00',
+      shift_hours: 8,
+      overtime_basis: 'Fixed',
+      overtime_rate: 0,
+      designation: type === 'Staff' ? 'Staff' : 'Labour',
+      employee_id: '',
+      leave_template: '',
+      cost_code_id: null,
+    } : {}),
   }));
   const byType = (t) => parties.filter((p) => p.type === t);
   const clients = byType('Client');
