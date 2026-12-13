@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, ChevronDown, UserMinus, Users, Search, CalendarDays } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronDown, UserMinus, Users, Search, CalendarDays, IndianRupee, Trash2 } from 'lucide-react';
 import { createRow, updateRow, deleteRow } from '../data/db.js';
-import { money, todayISO } from '../utils/format.js';
-import { Drawer, Modal } from './ui.jsx';
+import { money, todayISO, date } from '../utils/format.js';
+import { nextNumber } from '../data/hooks.js';
+import { PAY_METHODS } from '../data/domain.js';
+import { Drawer, Modal, FormDrawer } from './ui.jsx';
 import { initials } from './ProjectHeader.jsx';
 
 const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -106,10 +108,12 @@ function StaffPicker({ projectId, workers, roster, onClose, onSaved }) {
 }
 
 const STATUS_CODE = { Present: 'P', 'Half Day': 'H', Absent: 'A', 'Paid Leave': 'L', 'Week Off': 'W' };
+// Money handed to a worker (advance or wages): a Payment Out to them that is not against a bill.
+const isAdvance = (t, workerId, projectId) => t.type === 'Payment Out' && !t.bill_id && t.party_id === workerId && t.project_id === projectId;
 const monthShift = (ym, n) => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return iso(d).slice(0, 7); };
 
 // One worker's whole month on this project: a calendar of marks, the totals, and Remove from project.
-function MonthDrawer({ open, worker, projectId, attendance, mon, setMon, onPickDay, onClose, onRemove }) {
+function MonthDrawer({ open, worker, projectId, attendance, transactions, mon, setMon, onPickDay, onAdvance, onClose, onRemove }) {
   if (!open || !worker) return null;
   const [y, m] = mon.split('-').map(Number);
   const first = new Date(y, m - 1, 1);
@@ -120,6 +124,9 @@ function MonthDrawer({ open, worker, projectId, attendance, mon, setMon, onPickD
   const n = (s) => list.filter((a) => a.status === s).length;
   const paidDays = n('Present') + n('Half Day') / 2 + n('Paid Leave');
   const wages = list.reduce((a, x) => a + (x.wage || 0), 0);
+  const advances = transactions.filter((t) => isAdvance(t, worker.id, projectId) && t.date.startsWith(mon)).sort((a, b) => (a.date < b.date ? -1 : 1));
+  const given = advances.reduce((a, t) => a + t.amount, 0);
+  const balance = wages - given;
   const cells = [...Array(first.getDay()).fill(null), ...Array.from({ length }, (_, i) => `${mon}-${String(i + 1).padStart(2, '0')}`)];
   const thisMonth = todayISO().slice(0, 7);
   return (
@@ -163,8 +170,19 @@ function MonthDrawer({ open, worker, projectId, attendance, mon, setMon, onPickD
         <div><span>Paid leave</span><b>{n('Paid Leave')}</b></div>
         <div><span>Week off</span><b>{n('Week Off')}</b></div>
         <div><span>Paid days</span><b>{paidDays}</b></div>
-        <div className="wide"><span>Wages this month</span><b>{money(wages)}</b></div>
+        <div><span>Wages this month</span><b>{money(wages)}</b></div>
+        <div><span>Advance / paid</span><b>{money(given)}</b></div>
+        <div><span>{balance < 0 ? 'Extra advance' : 'To pay'}</span><b className={balance < 0 ? 'neg-val' : ''}>{money(Math.abs(balance))}</b></div>
       </div>
+      <div className="adv-head"><b>Advance given</b><button type="button" className="btn btn-sm" onClick={() => onAdvance(worker.id)}><IndianRupee /> Give advance</button></div>
+      {advances.length === 0 && <p className="muted" style={{ fontSize: 13 }}>No advance in {MONTH[m - 1]}.</p>}
+      {advances.map((t) => (
+        <div key={t.id} className="adv-row">
+          <span>{date(t.date)}<small>{t.payment_method || 'Cash'}{t.description ? ` · ${t.description}` : ''}</small></span>
+          <b>{money(t.amount)}</b>
+          <button type="button" className="btn btn-ghost icon-btn btn-sm" title="Delete this advance" aria-label="Delete this advance" onClick={() => confirm(`Delete the ${money(t.amount)} advance of ${date(t.date)}? It can be restored from Delete Logs.`) && deleteRow('transactions', t.id)}><Trash2 /></button>
+        </div>
+      ))}
       <p className="muted" style={{ fontSize: 12, marginTop: 10 }}>P present · H half day · A absent · L paid leave · W week off. Tap a date to open that day.</p>
     </Drawer>
   );
@@ -180,6 +198,7 @@ export default function AttendanceSheet({ data, projectId: fixedProject }) {
   const [noteEdit, setNoteEdit] = useState(null);
   const [menuFor, setMenuFor] = useState(null);
   const [detail, setDetail] = useState(null); // worker whose month is open
+  const [advanceFor, setAdvanceFor] = useState(null); // worker being given an advance
   const [mon, setMon] = useState(todayISO().slice(0, 7));
 
   useEffect(() => {
@@ -246,6 +265,9 @@ export default function AttendanceSheet({ data, projectId: fixedProject }) {
   };
   const list = workers.map((w) => marks[w.id]).filter(Boolean);
   const count = (s) => list.filter((m) => m.status === s).length;
+  const advanceOn = (workerId) => data.transactions.filter((t) => isAdvance(t, workerId, projectId) && t.date === day).reduce((a, t) => a + t.amount, 0);
+  const dayAdvance = workers.reduce((a, w) => a + advanceOn(w.id), 0);
+  const cashAccount = data.bank_accounts.find((b) => b.type === 'Cash') || data.bank_accounts[0];
   const reasonFor = (workerId) => {
     const m = marks[workerId];
     const worker = data.parties.find((p) => p.id === workerId);
@@ -282,7 +304,7 @@ export default function AttendanceSheet({ data, projectId: fixedProject }) {
           <input className="input" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
         </label>
         <span className="count day-count" style={{ marginLeft: 'auto' }}>
-          <b>{count('Present')} Present</b> · {count('Half Day')} Half day · {count('Absent')} Absent · {count('Paid Leave')} Paid leave · {count('Week Off')} Week off · {money(wages)} wages
+          <b>{count('Present')} Present</b> · {count('Half Day')} Half day · {count('Absent')} Absent · {count('Paid Leave')} Paid leave · {count('Week Off')} Week off · {money(wages)} wages · {money(dayAdvance)} advance
         </span>
       </div>
       <div className="day-list">
@@ -296,9 +318,10 @@ export default function AttendanceSheet({ data, projectId: fixedProject }) {
               <span className="party-avatar">{initials(w.name)}</span>
               <div className="grow">
                 <button type="button" className="day-name" onClick={() => { setDetail(w.id); setMon(day.slice(0, 7)); }} title="Open this month's attendance">{w.name}</button>
-                <div className="staff-meta">{w.designation || 'Worker'}{OFF.includes(s) && s !== 'Absent' ? ` · ${s}` : ''}{s === 'Absent' && m?.note ? ` · ${m.note}` : ''}{m?.wage ? ` · ${money(m.wage)}` : ''}</div>
+                <div className="staff-meta">{w.designation || 'Worker'}{OFF.includes(s) && s !== 'Absent' ? ` · ${s}` : ''}{s === 'Absent' && m?.note ? ` · ${m.note}` : ''}{m?.wage ? ` · ${money(m.wage)}` : ''}{advanceOn(w.id) > 0 ? <b className="adv-tag"> · Advance {money(advanceOn(w.id))}</b> : null}</div>
               </div>
               <div className="day-btns">
+                <button type="button" className="day-btn adv" onClick={() => setAdvanceFor(w.id)} aria-label={`${w.name}: give advance`}><IndianRupee size={13} /> Advance</button>
                 {[['Present', 'Present', 'P'], ['Half Day', 'Half day', 'H']].map(([st, label, c]) => (
                   <button key={st} className={'day-btn ' + c + (s === st ? ' on' : '')} onClick={() => setStatus(w.id, st)} disabled={day > todayISO()} aria-pressed={s === st} aria-label={`${w.name}: ${label}`}>{label}</button>
                 ))}
@@ -323,12 +346,35 @@ export default function AttendanceSheet({ data, projectId: fixedProject }) {
         worker={workers.find((w) => w.id === detail) || data.parties.find((p) => p.id === detail)}
         projectId={projectId}
         attendance={data.attendance}
+        transactions={data.transactions}
+        onAdvance={setAdvanceFor}
         mon={mon}
         setMon={setMon}
         onPickDay={(d) => { setDay(d); setDetail(null); }}
         onClose={() => setDetail(null)}
         onRemove={async (w) => { await removeFromProject(w); setDetail(null); }}
       />
+      {advanceFor && (
+        <FormDrawer
+          open
+          title={`Advance to ${data.parties.find((p) => p.id === advanceFor)?.name || 'worker'}`}
+          subtitle="Saved as a Payment Out to this worker on this project"
+          initial={{ amount: '', date: day, payment_method: 'Cash', bank_account_id: cashAccount?.id, description: 'Advance' }}
+          fields={[
+            { key: 'amount', label: 'Amount', type: 'money', required: true, half: true },
+            { key: 'date', label: 'Date', type: 'date', required: true, half: true },
+            { key: 'payment_method', label: 'Method', type: 'select', options: PAY_METHODS, half: true },
+            { key: 'bank_account_id', label: 'From account', type: 'select', half: true, options: data.bank_accounts.map((b) => ({ value: b.id, label: b.name })) },
+            { key: 'description', label: 'Note' },
+          ]}
+          submitLabel="Give advance"
+          onClose={() => setAdvanceFor(null)}
+          onSubmit={(x) => createRow('transactions', {
+            ...x, amount: Number(x.amount), subtotal: Number(x.amount), txn_no: nextNumber(data.transactions, 'txn_no', 'CB'), type: 'Payment Out', category: 'Payment', party_id: advanceFor, project_id: projectId,
+            created_at: new Date().toISOString(), created_by: data.users?.[0]?.id, items: [], tax: 0, discount: 0, retention: 0, deduction: 0, settled_amount: 0, status: null,
+          })}
+        />
+      )}
       {pickerOpen && <StaffPicker key={projectId} projectId={projectId} workers={allWorkers} roster={roster} onClose={() => setPickerOpen(false)} onSaved={() => setPickerOpen(false)} />}
       <Modal
         open={!!noteEdit}
