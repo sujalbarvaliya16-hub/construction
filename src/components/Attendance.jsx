@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, ChevronDown, UserMinus, Users, Search, CalendarDays, IndianRupee, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronDown, UserMinus, Users, Search, CalendarDays, IndianRupee, Trash2, AlertCircle } from 'lucide-react';
 import { createRow, updateRow, deleteRow } from '../data/db.js';
 import { money, todayISO, date } from '../utils/format.js';
 import { nextNumber } from '../data/hooks.js';
@@ -221,11 +221,28 @@ export default function AttendanceSheet({ data, projectId: fixedProject }) {
     data.attendance.filter((a) => a.project_id === projectId && a.date === day).forEach((a) => (m[a.worker_id] = a));
     return m;
   }, [data.attendance, projectId, day]);
+  // A worker can't be on two sites at once: who is already working on another project this day.
+  const elsewhere = useMemo(() => {
+    const m = {};
+    data.attendance.filter((a) => a.date === day && a.project_id !== projectId && (a.status === 'Present' || a.status === 'Half Day')).forEach((a) => {
+      if (m[a.worker_id]?.status === 'Present') return;
+      m[a.worker_id] = { status: a.status, project: data.projects.find((p) => p.id === a.project_id)?.name || 'another project' };
+    });
+    return m;
+  }, [data.attendance, data.projects, projectId, day]);
+  // Present elsewhere blocks everything here; half a day elsewhere leaves only the other half.
+  // A mark already made here can always be tapped again to clear it.
+  const blocked = (workerId, status) => {
+    const other = elsewhere[workerId];
+    if (!other || marks[workerId]?.status === status) return false;
+    return !(other.status === 'Half Day' && status === 'Half Day');
+  };
 
   async function setStatus(workerId, status) {
     const cur = marks[workerId];
     const worker = data.parties.find((p) => p.id === workerId);
     setMenuFor(null);
+    if (blocked(workerId, status)) return;
     if (cur?.status === status) { await deleteRow('attendance', cur.id); return; } // tap again to clear
     const pay = dailyWageFor(worker);
     const fields = {
@@ -313,24 +330,26 @@ export default function AttendanceSheet({ data, projectId: fixedProject }) {
         {shown.map((w) => {
           const m = marks[w.id];
           const s = m?.status;
+          const other = elsewhere[w.id];
           return (
-            <div key={w.id} className="day-row">
+            <div key={w.id} className={'day-row' + (other ? ' busy' : '')}>
               <span className="party-avatar">{initials(w.name)}</span>
               <div className="grow">
                 <button type="button" className="day-name" onClick={() => { setDetail(w.id); setMon(day.slice(0, 7)); }} title="Open this month's attendance">{w.name}</button>
+                {other && <div className="busy-tag"><AlertCircle size={13} /> {other.status === 'Present' ? 'Present' : 'Half day'} in {other.project}</div>}
                 <div className="staff-meta">{w.designation || 'Worker'}{OFF.includes(s) && s !== 'Absent' ? ` · ${s}` : ''}{s === 'Absent' && m?.note ? ` · ${m.note}` : ''}{m?.wage ? ` · ${money(m.wage)}` : ''}{advanceOn(w.id) > 0 ? <b className="adv-tag"> · Advance {money(advanceOn(w.id))}</b> : null}</div>
               </div>
               <div className="day-btns">
                 <button type="button" className="day-btn adv" onClick={() => setAdvanceFor(w.id)} aria-label={`${w.name}: give advance`}><IndianRupee size={13} /> Advance</button>
                 {[['Present', 'Present', 'P'], ['Half Day', 'Half day', 'H']].map(([st, label, c]) => (
-                  <button key={st} className={'day-btn ' + c + (s === st ? ' on' : '')} onClick={() => setStatus(w.id, st)} disabled={day > todayISO()} aria-pressed={s === st} aria-label={`${w.name}: ${label}`}>{label}</button>
+                  <button key={st} className={'day-btn ' + c + (s === st ? ' on' : '')} onClick={() => setStatus(w.id, st)} disabled={day > todayISO() || blocked(w.id, st)} aria-pressed={s === st} aria-label={`${w.name}: ${label}`}>{label}</button>
                 ))}
                 <span className="day-split">
-                  <button className={'day-btn A' + (OFF.includes(s) ? ' on' : '')} onClick={() => setStatus(w.id, OFF.includes(s) ? s : 'Absent')} disabled={day > todayISO()} aria-pressed={OFF.includes(s)} aria-label={`${w.name}: ${OFF.includes(s) ? s : 'Absent'}`}>{OFF.includes(s) ? s : 'Absent'}</button>
-                  <button className={'day-btn A day-caret' + (OFF.includes(s) ? ' on' : '')} onClick={() => setMenuFor(menuFor === w.id ? null : w.id)} disabled={day > todayISO()} aria-label={`${w.name}: more options`} aria-expanded={menuFor === w.id}><ChevronDown size={14} /></button>
+                  <button className={'day-btn A' + (OFF.includes(s) ? ' on' : '')} onClick={() => setStatus(w.id, OFF.includes(s) ? s : 'Absent')} disabled={day > todayISO() || blocked(w.id, OFF.includes(s) ? s : 'Absent')} aria-pressed={OFF.includes(s)} aria-label={`${w.name}: ${OFF.includes(s) ? s : 'Absent'}`}>{OFF.includes(s) ? s : 'Absent'}</button>
+                  <button className={'day-btn A day-caret' + (OFF.includes(s) ? ' on' : '')} onClick={() => setMenuFor(menuFor === w.id ? null : w.id)} disabled={day > todayISO() || (!!other && !OFF.includes(s))} aria-label={`${w.name}: more options`} aria-expanded={menuFor === w.id}><ChevronDown size={14} /></button>
                   {menuFor === w.id && (
                     <div className="day-menu">
-                      {OFF.map((o) => <button key={o} className={s === o ? 'on' : ''} onClick={() => setStatus(w.id, o)}>{o}</button>)}
+                      {OFF.map((o) => <button key={o} className={s === o ? 'on' : ''} disabled={blocked(w.id, o)} onClick={() => setStatus(w.id, o)}>{o}</button>)}
                       {s === 'Absent' && <button onClick={() => reasonFor(w.id)}>{m?.note ? 'Edit reason' : 'Add reason'}</button>}
                     </div>
                   )}
