@@ -117,3 +117,5 @@ The app keeps a copy of the data on each computer or phone (IndexedDB in the bro
 - The **second role** (called "Staff" until you rename it) signs in with its own password. The admin sets that password (and can change their own) and picks the modules it can open in **Settings → Roles & access**. No new environment variable is needed: the password is stored on the server as a salted hash.
 - The second role can read and add entries in its modules, but the server refuses changes to company settings, whole-table restores and the password itself.
 - Anyone who knew the old login still works as Admin. Everybody signs in again once after this update.
+
+ 
