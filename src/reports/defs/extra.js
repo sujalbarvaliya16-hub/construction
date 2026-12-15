@@ -355,26 +355,35 @@ const payrollReports = [
   },
   {
     id: 'labour-wages', group: 'payroll', title: 'Labour Wages & Advance',
-    description: 'Wages earned from attendance against what was paid to each worker. Paid more = advance.',
+    description: 'Wages earned from attendance against what was paid to each worker, project by project. Paid more = advance.',
     tables: [...T, 'attendance'],
-    build: (d) => d.parties.filter((p) => p.type === 'Worker').map((p) => {
-      const earned = (d.attendance || []).filter((a) => a.worker_id === p.id).reduce((s, a) => s + (a.wage || 0), 0);
-      const paid = d.transactions.filter((t) => t.party_id === p.id && ['Payment Out', 'Other Expense'].includes(t.type) && !(t.type === 'Payment Out' && t.bill_id)).reduce((s, t) => s + t.amount, 0);
-      const bal = paid - earned;
-      return { worker: p.name, party_id: p.pid, phone: p.phone, earned, paid, advance: Math.max(0, bal), payable: Math.max(0, -bal), status: Math.abs(bal) <= 0.5 ? 'Settled' : bal > 0 ? 'Advance Paid' : 'To Pay' };
+    // One row per worker and project, so the report can be filtered to a project.
+    build: (d) => d.parties.filter((p) => p.type === 'Worker').flatMap((p) => {
+      const by = {};
+      const at = (id) => (by[id || ''] = by[id || ''] || { earned: 0, paid: 0 });
+      (d.attendance || []).filter((a) => a.worker_id === p.id).forEach((a) => (at(a.project_id).earned += a.wage || 0));
+      d.transactions.filter((t) => t.party_id === p.id && isWagePayment(t)).forEach((t) => (at(t.project_id).paid += t.amount));
+      if (!Object.keys(by).length) at('');
+      return Object.entries(by).map(([projectId, { earned, paid }]) => {
+        const bal = paid - earned;
+        return { worker: p.name, project: nameOf(d.projectsById, projectId), party_id: p.pid, phone: p.phone, earned, paid, advance: Math.max(0, bal), payable: Math.max(0, -bal), status: Math.abs(bal) <= 0.5 ? 'Settled' : bal > 0 ? 'Advance Paid' : 'To Pay' };
+      });
     }),
-    columns: [col('worker', 'Worker'), col('party_id', 'ID'), col('phone', 'Phone'), col('earned', 'Wages earned', 'money', { total: true }), col('paid', 'Paid', 'money', { total: true }),
+    columns: [col('worker', 'Worker'), col('project', 'Project'), col('party_id', 'ID'), col('phone', 'Phone'), col('earned', 'Wages earned', 'money', { total: true }), col('paid', 'Paid', 'money', { total: true }),
       col('advance', 'Advance', 'money', { total: true }), col('payable', 'To pay', 'money', { total: true }), col('status', 'Status', 'status')],
-    filters: [{ key: 'worker', label: 'Worker', type: 'select' }, f.status],
+    filters: [f.project, { key: 'worker', label: 'Worker', type: 'select' }, f.status],
     defaultSort: { key: 'payable', dir: 'desc' },
     entries: (d, rows) => {
-      const names = new Set(rows.map((r) => r.worker));
-      return d.transactions.filter((t) => ['Payment Out', 'Other Expense'].includes(t.type) && !(t.type === 'Payment Out' && t.bill_id) && names.has(nameOf(d.partiesById, t.party_id)));
+      const keys = new Set(rows.map((r) => r.worker + '|' + r.project));
+      return d.transactions.filter((t) => isWagePayment(t) && keys.has(nameOf(d.partiesById, t.party_id) + '|' + nameOf(d.projectsById, t.project_id)));
     },
     cards: (rows) => [{ label: 'Wages earned', value: sum(rows, 'earned'), format: 'money' }, { label: 'Paid', value: sum(rows, 'paid'), format: 'money' },
       { label: 'Advance with workers', value: sum(rows, 'advance'), format: 'money' }, { label: 'Wages to pay', value: sum(rows, 'payable'), format: 'money', tone: 'negative' }],
     charts: (rows) => [{ title: 'Earned vs paid', kind: 'pair', format: 'money', legend: ['Earned', 'Paid'], items: groupPair(rows, 'worker', 'earned', 'paid') }],
   },
 ];
+
+// Money paid to a worker as wages or advance: not a payment against a bill.
+const isWagePayment = (t) => ['Payment Out', 'Other Expense'].includes(t.type) && !(t.type === 'Payment Out' && t.bill_id);
 
 export const extraReports = [...advanceReports, ...subconReports, ...complianceReports, ...miscReports, ...payrollReports];
