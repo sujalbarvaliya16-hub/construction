@@ -73,7 +73,7 @@ function Report({ def }) {
   const options = useMemo(() => {
     if (!data) return {};
     const o = filterOptions(def.build(data), def);
-    if (def.filters.some((f) => f.source && f.key === 'project')) o.project = (data.projects || []).map((p) => p.name).sort((a, b) => a.localeCompare(b));
+    if (def.filters.some((f) => f.source && f.key === 'project')) o.project = (data.projects || []).map((p) => p.name).filter(Boolean).sort((a, b) => a.localeCompare(b));
     return o;
   }, [data, def]);
   const filtered = useMemo(() => applyFilters(baseRows, def, filters, search, def.columns), [baseRows, def, filters, search]);

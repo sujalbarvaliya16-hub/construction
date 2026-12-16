@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Menu } from 'lucide-react';
 import Sidebar from './components/Sidebar.jsx';
+import ErrorBoundary from './components/ErrorBoundary.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Projects from './pages/Projects.jsx';
 import ProjectDetail from './pages/ProjectDetail.jsx';
@@ -80,7 +81,7 @@ export default function App() {
           ) : !ready ? (
             <div className="loading"><div className="spinner" /></div>
           ) : (
-            <Guard><Routes>
+            <ErrorBoundary key={location.pathname}><Guard><Routes>
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
               <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/projects" element={<Projects />} />
@@ -94,7 +95,7 @@ export default function App() {
               <Route path="/reports" element={<ReportsHome />} />
               <Route path="/reports/:id" element={<ReportView key={dataVersion} />} />
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
-            </Routes></Guard>
+            </Routes></Guard></ErrorBoundary>
           )}
         </div>
       </div>
