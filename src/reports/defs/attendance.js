@@ -2,6 +2,7 @@
 // sheet (present / half day / absent, hours and wage per worker per day) and the payments made to workers.
 import { nameOf } from '../common.js';
 import { sum, groupSum, groupPair, byMonth, SOURCE_DATE, SOURCE_PROJECT } from '../engine.js';
+import { downloadPaySlips } from '../../utils/payslip.js';
 
 const col = (key, label, type = 'text', o = {}) => ({ key, label, type, ...o });
 const T = ['transactions', 'projects', 'parties', 'attendance'];
@@ -10,6 +11,7 @@ const fProject = { key: 'project', label: 'Project', type: 'select' };
 const fWorker = { key: 'worker', label: 'Worker', type: 'select' };
 const fMonth = { key: 'month', label: 'Month', type: 'select' };
 const fStatus = { key: 'status', label: 'Status', type: 'select' };
+const fRole = { key: 'designation', label: 'Role', type: 'select' };
 
 const SHIFT = 8;
 const days = (a) => (a.status === 'Present' || a.status === 'Paid Leave' ? 1 : a.status === 'Half Day' ? 0.5 : 0);
@@ -22,7 +24,7 @@ function marks(d) {
     const shift = Number(w.shift_hours) || SHIFT;
     const hours = a.hours || 0;
     return {
-      date: a.date, month: a.date.slice(0, 7), worker: w.name || '—', party_id: w.pid, designation: w.designation || '',
+      date: a.date, month: a.date.slice(0, 7), worker_id: a.worker_id, worker: w.name || '—', party_id: w.pid, designation: w.designation || '',
       project: nameOf(d.projectsById, a.project_id), status: a.status, days: days(a), hours, shift,
       ot: Math.max(0, hours - shift), wage: a.wage || 0, note: a.note || '',
     };
@@ -44,12 +46,29 @@ function monthly(d, byProject) {
   const m = {};
   marks(d).forEach((r) => {
     const k = r.worker + '|' + r.month + (byProject ? '|' + r.project : '');
-    const x = (m[k] = m[k] || { worker: r.worker, party_id: r.party_id, designation: r.designation, month: r.month, date: r.month + '-01', project: byProject ? r.project : '', present: 0, half: 0, absent: 0, leave: 0, off: 0, days: 0, hours: 0, ot: 0, wage: 0 });
+    const x = (m[k] = m[k] || { worker_id: r.worker_id, worker: r.worker, party_id: r.party_id, designation: r.designation, month: r.month, date: r.month + '-01', project: byProject ? r.project : '', present: 0, half: 0, absent: 0, leave: 0, off: 0, days: 0, hours: 0, ot: 0, wage: 0 });
     if (r.status === 'Present') x.present++; else if (r.status === 'Half Day') x.half++; else if (r.status === 'Paid Leave') x.leave++; else if (r.status === 'Week Off') x.off++; else x.absent++;
     x.days += r.days; x.hours += r.hours; x.ot += r.ot; x.wage += r.wage;
   });
   return Object.values(m);
 }
+
+// "All entries" on the salary reports: every attendance day and every payment behind the rows.
+const salaryEntries = {
+  entryColumns: [col('date', 'Date', 'date'), col('txn_type', 'Entry'), col('party', 'Worker'), col('role', 'Role'), col('project', 'Project'), col('status', 'Status', 'status'),
+    col('wage', 'Wage', 'money', { total: true }), col('paid', 'Paid', 'money', { total: true }), col('payment_method', 'Mode'), col('txn_no', 'No.', 'text', { hidden: true }), col('note', 'Note')],
+  entries: (d, rows) => {
+    const keys = new Set(rows.map((r) => r.worker_id + '|' + (r.month || '')));
+    const wanted = (id, day) => keys.has(id + '|' + day.slice(0, 7)) || keys.has(id + '|');
+    return [
+      ...(d.attendance || []).filter((a) => wanted(a.worker_id, a.date)).map((a) => ({ type: 'Attendance', date: a.date, project_id: a.project_id, party_id: a.worker_id, status: a.status, amount: a.wage || 0, wage: a.wage || 0, description: a.note })),
+      ...d.transactions.filter((t) => WAGE_PAY.includes(t.type) && !(t.type === 'Payment Out' && t.bill_id) && wanted(t.party_id, t.date)).map((t) => ({ ...t, status: null, paid: t.amount })),
+    ];
+  },
+  // A4 pay slip for the worker on a row, or for every row shown.
+  rowAction: { label: 'Pay slip', run: (d, r) => downloadPaySlips(d, [{ workerId: r.worker_id, month: r.month }]) },
+  allAction: { label: 'Pay slips (A4)', run: (d, rows) => downloadPaySlips(d, rows.map((r) => ({ workerId: r.worker_id, month: r.month }))) },
+};
 
 const wageCards = (rows) => [
   { label: 'Paid days', value: sum(rows, 'days'), format: 'number' },
@@ -66,7 +85,7 @@ export const attendanceReports = [
     columns: [col('month', 'Month'), col('worker', 'Worker'), col('designation', 'Role'), col('present', 'Present', 'number', { total: true }), col('half', 'Half day', 'number', { total: true }),
       col('absent', 'Absent', 'number', { total: true }), col('leave', 'Paid leave', 'number', { total: true }), col('off', 'Week off', 'number', { total: true }), col('days', 'Paid days', 'number', { total: true }), col('hours', 'Hours', 'number', { total: true }),
       col('wage', 'Wages earned', 'money', { total: true }), col('paid', 'Paid', 'money', { total: true }), col('balance', 'Balance', 'money', { total: true, signed: true })],
-    filters: [SOURCE_DATE, SOURCE_PROJECT, fWorker, fMonth], defaultSort: { key: 'month', dir: 'desc' },
+    filters: [SOURCE_DATE, SOURCE_PROJECT, fWorker, fRole, fMonth], defaultSort: { key: 'month', dir: 'desc' }, ...salaryEntries,
     cards: (rows) => [...wageCards(rows), { label: 'Paid', value: sum(rows, 'paid'), format: 'money', tone: 'positive' }, { label: 'Balance', value: sum(rows, 'balance'), format: 'money', signed: true }],
     charts: (rows) => [{ title: 'Earned vs paid by month', kind: 'pair', format: 'money', legend: ['Earned', 'Paid'], items: groupPair([...rows].sort((a, b) => (a.month < b.month ? -1 : 1)), 'month', 'wage', 'paid', 12) }],
   },
@@ -107,7 +126,7 @@ export const attendanceReports = [
     columns: [col('month', 'Month'), col('worker', 'Worker'), col('party_id', 'ID', 'text', { hidden: true }), col('designation', 'Role'), col('present', 'Present', 'number'), col('half', 'Half day', 'number'),
       col('absent', 'Absent', 'number'), col('leave', 'Paid leave', 'number'), col('days', 'Paid days', 'number', { total: true }), col('wage', 'Gross wages', 'money', { total: true }), col('paid', 'Advance / paid', 'money', { total: true }),
       col('net', 'Net payable', 'money', { total: true, signed: true })],
-    filters: [SOURCE_DATE, SOURCE_PROJECT, fWorker, fMonth], defaultSort: { key: 'month', dir: 'desc' },
+    filters: [SOURCE_DATE, SOURCE_PROJECT, fWorker, fRole, fMonth], defaultSort: { key: 'month', dir: 'desc' }, ...salaryEntries,
     cards: (rows) => [{ label: 'Gross wages', value: sum(rows, 'wage'), format: 'money' }, { label: 'Advance / paid', value: sum(rows, 'paid'), format: 'money' }, { label: 'Net payable', value: sum(rows, 'net'), format: 'money', signed: true }],
     charts: (rows) => [{ title: 'Net payable by worker', kind: 'bars', format: 'money', items: groupSum(rows, 'worker', 'net') }],
   },
@@ -120,12 +139,12 @@ export const attendanceReports = [
       (d.attendance || []).forEach((a) => { earned[a.worker_id] = (earned[a.worker_id] || 0) + (a.wage || 0); dayCount[a.worker_id] = (dayCount[a.worker_id] || 0) + days(a); hrs[a.worker_id] = (hrs[a.worker_id] || 0) + (a.hours || 0); });
       return d.parties.filter((p) => p.type === 'Worker').map((p) => {
         const paid = d.transactions.filter((t) => t.party_id === p.id && WAGE_PAY.includes(t.type) && !(t.type === 'Payment Out' && t.bill_id)).reduce((s, t) => s + t.amount, 0);
-        return { worker: p.name, party_id: p.pid, designation: p.designation || '', salary_type: p.salary_type || 'Daily', rate: Number(p.salary_amount) || 0, days: dayCount[p.id] || 0, hours: hrs[p.id] || 0, wage: earned[p.id] || 0, paid, balance: (earned[p.id] || 0) - paid };
+        return { worker_id: p.id, worker: p.name, party_id: p.pid, designation: p.designation || '', salary_type: p.salary_type || 'Daily', rate: Number(p.salary_amount) || 0, days: dayCount[p.id] || 0, hours: hrs[p.id] || 0, wage: earned[p.id] || 0, paid, balance: (earned[p.id] || 0) - paid };
       }).filter((r) => !d.scoped || r.days || r.wage || r.paid);
     },
     columns: [col('worker', 'Worker'), col('party_id', 'ID', 'text', { hidden: true }), col('designation', 'Role'), col('salary_type', 'Pay type'), col('rate', 'Rate', 'money'), col('days', 'Paid days', 'number', { total: true }),
       col('hours', 'Hours', 'number', { total: true }), col('wage', 'Wages earned', 'money', { total: true }), col('paid', 'Paid', 'money', { total: true }), col('balance', 'Balance', 'money', { total: true, signed: true })],
-    filters: [SOURCE_DATE, SOURCE_PROJECT, fWorker], defaultSort: { key: 'wage', dir: 'desc' },
+    filters: [SOURCE_DATE, SOURCE_PROJECT, fWorker, fRole], defaultSort: { key: 'wage', dir: 'desc' }, ...salaryEntries,
     cards: (rows) => [...wageCards(rows), { label: 'Paid', value: sum(rows, 'paid'), format: 'money', tone: 'positive' }],
     charts: (rows) => [{ title: 'Earned vs paid', kind: 'pair', format: 'money', legend: ['Earned', 'Paid'], items: groupPair(rows, 'worker', 'wage', 'paid') }],
   },

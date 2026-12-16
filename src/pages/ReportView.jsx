@@ -41,6 +41,7 @@ export default function ReportView() {
 
 function Report({ def }) {
   const saved = loadSaved(def.id);
+  const entryColumns = def.entryColumns || ENTRY_COLUMNS;
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [filters, setFilters] = useState(() => ({ ...emptyFilterState(def), ...(saved?.filters || {}) }));
@@ -50,7 +51,7 @@ function Report({ def }) {
   const [hidden, setHidden] = useState(() => ({
     details: def.columns.filter((c) => c.hidden).map((c) => c.key),
     summary: (def.summary?.columns || []).filter((c) => c.hidden).map((c) => c.key),
-    entries: ENTRY_COLUMNS.filter((c) => c.hidden).map((c) => c.key),
+    entries: entryColumns.filter((c) => c.hidden).map((c) => c.key),
   }));
   const [page, setPage] = useState(0);
   const [moreFilters, setMoreFilters] = useState(false);
@@ -83,12 +84,12 @@ function Report({ def }) {
   const noteKeys = useMemo(() => new Set(def.columns.filter((c) => c.autoNote && baseRows.some((r) => r[c.key])).map((c) => c.key)), [def, baseRows]);
   // Reports that add entries together can also list the entries behind the rows on screen.
   const entries = useMemo(() => (def.entries && scoped ? entryRows(scoped, def.entries(scoped, filtered)) : null), [def, scoped, filtered]);
-  const allColumns = view === 'summary' ? def.summary.columns : view === 'entries' ? ENTRY_COLUMNS : def.columns.filter((c) => !c.autoNote || noteKeys.has(c.key));
+  const allColumns = view === 'summary' ? def.summary.columns : view === 'entries' ? entryColumns : def.columns.filter((c) => !c.autoNote || noteKeys.has(c.key));
   const columns = allColumns.filter((c) => !hidden[view].includes(c.key));
   const sort = sorts[view];
 
   const tableRows = useMemo(() => {
-    if (view === 'entries') return sortRows(entries || [], sort, ENTRY_COLUMNS);
+    if (view === 'entries') return sortRows(entries || [], sort, entryColumns);
     if (view !== 'summary') return sortRows(filtered, sort, def.columns);
     const s = def.summary;
     const rows = summarize(filtered, s.group, s.fields, filtered);
@@ -105,8 +106,8 @@ function Report({ def }) {
       // The report table, then every entry behind it.
       const rcols = def.columns.filter((c) => (!c.autoNote || noteKeys.has(c.key)) && !hidden.details.includes(c.key));
       const rrows = sortRows(filtered, sorts.details, def.columns);
-      const ecols = ENTRY_COLUMNS.filter((c) => !hidden.entries.includes(c.key));
-      const erows = sortRows(entries, sorts.entries, ENTRY_COLUMNS);
+      const ecols = entryColumns.filter((c) => !hidden.entries.includes(c.key));
+      const erows = sortRows(entries, sorts.entries, entryColumns);
       return [{ title: def.title, rows: rrows, columns: rcols, totals: calcTotals(rrows, rcols) }, { title: 'All entries', rows: erows, columns: ecols, totals: calcTotals(erows, ecols) }];
     }
     if (!def.summary) return null;
@@ -182,6 +183,7 @@ function Report({ def }) {
           </div>
         </div>
         <div className="report-actions">
+          {def.allAction && <button className="btn" disabled={!filtered.length} onClick={() => def.allAction.run(scoped, sortRows(filtered, sorts.details, def.columns))}><Printer /> {def.allAction.label}</button>}
           <ExportMenu
             includeSummary={includeSummary}
             setIncludeSummary={setIncludeSummary}
@@ -275,7 +277,7 @@ function Report({ def }) {
             {(nActive > 0 || search) && <button className="btn" style={{ marginTop: 12 }} onClick={resetFilters}><RotateCcw /> Reset filters</button>}
           </div>
         ) : (
-          <DataTable rows={pageRows} columns={columns} sort={sort} onSort={onSort} totals={totals} startIndex={page * PAGE} />
+          <DataTable rows={pageRows} columns={columns} action={def.rowAction && view === 'details' ? { label: def.rowAction.label, run: (r) => def.rowAction.run(scoped, r) } : null} sort={sort} onSort={onSort} totals={totals} startIndex={page * PAGE} />
         )}
         {tableRows.length > PAGE && (
           <div className="pager">

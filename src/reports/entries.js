@@ -14,6 +14,9 @@ export function entryRows(d, txns) {
   return txns.map((t) => ({
     ...txnBase(t, d),
     amount: t.amount,
+    role: d.partiesById[t.party_id]?.designation || '',
+    wage: t.wage || 0,
+    paid: t.paid || 0,
     money_in: t.type === 'Payment In' ? t.amount : 0,
     money_out: t.type === 'Payment Out' ? t.amount : 0,
     note: t.description || '',

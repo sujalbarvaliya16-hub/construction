@@ -50,6 +50,8 @@ export async function downloadPDF(docHtml, filename) {
     d.querySelectorAll('tr').forEach((tr) => cuts.add(box(tr).bottom));
     d.querySelectorAll('h1,h2,h3,h4,table,section,p,body > div, body > div > div').forEach((el) => cuts.add(box(el).top));
     const cutList = [...cuts].filter((y) => y > 0 && y < total).sort((a, b) => a - b);
+    // An element with class "pdf-break" always starts a new page.
+    const breaks = [...d.querySelectorAll('.pdf-break')].map((el) => box(el).top);
     const tables = [...d.querySelectorAll('table')].map((t) => {
       const head = t.tHead;
       return { ...box(t), head: head ? box(head) : null };
@@ -69,7 +71,9 @@ export async function downloadPDF(docHtml, filename) {
       const headH = t ? t.head.bottom - t.head.top : 0;
       const room = pageHpx - headH;
       let end = y + room;
-      if (end >= total) end = total;
+      const br = breaks.find((b) => b > y + 1 && b <= end);
+      if (br) end = br;
+      else if (end >= total) end = total;
       else {
         const fit = cutList.filter((c) => c > y + room * 0.3 && c <= end);
         if (fit.length) end = fit[fit.length - 1];

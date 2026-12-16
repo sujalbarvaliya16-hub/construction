@@ -5,7 +5,7 @@ import { formatValue } from '../utils/format.js';
 const RIGHT = ['money', 'number', 'percent'];
 const WRAP_KEYS = ['description', 'note', 'remarks', 'title', 'project', 'projects', 'party', 'task', 'from', 'sources'];
 
-export default function DataTable({ rows, columns, sort, onSort, totals, startIndex = 0 }) {
+export default function DataTable({ rows, columns, sort, onSort, totals, startIndex = 0, action }) {
   const hasTotals = totals && Object.keys(totals).length > 0;
   return (
     <div className="table-wrap">
@@ -13,6 +13,7 @@ export default function DataTable({ rows, columns, sort, onSort, totals, startIn
         <thead>
           <tr>
             <th className="idx">#</th>
+            {action && <th />}
             {columns.map((c) => {
               const sorted = sort?.key === c.key;
               return (
@@ -33,6 +34,7 @@ export default function DataTable({ rows, columns, sort, onSort, totals, startIn
           {rows.map((r, i) => (
             <tr key={i}>
               <td className="idx num">{startIndex + i + 1}</td>
+              {action && <td className="nowrap"><button className="btn btn-sm" onClick={() => action.run(r)}>{action.label}</button></td>}
               {columns.map((c) => (
                 <td
                   key={c.key}
@@ -48,6 +50,7 @@ export default function DataTable({ rows, columns, sort, onSort, totals, startIn
           <tfoot>
             <tr>
               <td className="idx" />
+              {action && <td />}
               {columns.map((c, i) => (
                 <td key={c.key} className={RIGHT.includes(c.type) ? 'right num' : ''}>
                   {c.key in totals ? (
