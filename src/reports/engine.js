@@ -40,6 +40,34 @@ export function presetRange(id, from, to) {
 }
 
 // ---------- filters ----------
+// Summary reports add entries together, so their Date / Project filter has to act on the entries
+// before the totals are made. Those filters are marked `source`.
+export const SOURCE_DATE = { key: 'date', label: 'Date', type: 'date', source: true };
+export const SOURCE_PROJECT = { key: 'project', label: 'Project', type: 'select', source: true };
+
+// The data a report is built from, with its source filters applied.
+export function scopeData(data, def, state) {
+  let { transactions = [], attendance = [] } = data;
+  let scoped = false;
+  def.filters.filter((f) => f.source).forEach((f) => {
+    const v = state[f.key];
+    if (f.type === 'date') {
+      const [from, to] = presetRange(v?.preset, v?.from, v?.to);
+      if (!from && !to) return;
+      const inRange = (r) => { const d = String(r.date || '').slice(0, 10); return (!from || d >= from) && (!to || d <= to); };
+      transactions = transactions.filter(inRange);
+      attendance = attendance.filter(inRange);
+    } else {
+      if (!v?.length) return;
+      const ids = new Set((data.projects || []).filter((p) => v.includes(p.name)).map((p) => p.id));
+      transactions = transactions.filter((t) => ids.has(t.project_id));
+      attendance = attendance.filter((a) => ids.has(a.project_id));
+    }
+    scoped = true;
+  });
+  return scoped ? { ...data, transactions, attendance, scoped } : data;
+}
+
 // filterState: { [key]: string[] }  for select filters
 //              { [key]: { preset, from, to } } for date filters
 export function emptyFilterState(def) {
@@ -68,6 +96,7 @@ export function applyFilters(rows, def, state, search, searchColumns) {
   const q = (search || '').trim().toLowerCase();
   return rows.filter((r) => {
     for (const f of def.filters) {
+      if (f.source) continue; // already applied to the data the rows were built from
       const v = state[f.key];
       if (f.type === 'date') {
         const [from, to] = presetRange(v?.preset, v?.from, v?.to);

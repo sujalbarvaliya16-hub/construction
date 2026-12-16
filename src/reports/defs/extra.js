@@ -1,6 +1,6 @@
 // Advance & settlement, sub-contractor, GST, misc and payroll reports.
 import { txnBase, SALES_TYPES, EXPENSE_TYPES, nameOf, ledgerRows } from '../common.js';
-import { sum, groupSum, byMonth, groupPair, daysBetween } from '../engine.js';
+import { sum, groupSum, byMonth, groupPair, daysBetween, SOURCE_DATE, SOURCE_PROJECT } from '../engine.js';
 import { billOfPayment, paymentsOfBill, isAdvance } from '../../data/txnLogic.js';
 import { woSummary } from '../../data/workOrders.js';
 import { partyStatus } from '../../data/domain.js';
@@ -261,7 +261,7 @@ const complianceReports = [
       return Object.values(m).map((x) => ({ ...x, date: x.month + '-01', payable: x.output - x.input }));
     },
     columns: [col('month', 'Month'), col('output', 'Output GST (sales)', 'money', { total: true }), col('input', 'Input GST (purchase)', 'money', { total: true }), col('payable', 'Net payable', 'money', { total: true, signed: true, invert: true })],
-    filters: [f.date], defaultSort: { key: 'month', dir: 'desc' },
+    filters: [SOURCE_DATE, SOURCE_PROJECT], defaultSort: { key: 'month', dir: 'desc' },
     entries: (d, rows) => {
       const months = new Set(rows.map((r) => r.month));
       return d.transactions.filter((t) => [...SALES_TYPES, ...EXPENSE_TYPES].includes(t.type) && (t.tax || 0) > 0 && months.has(t.date.slice(0, 7)));
@@ -286,7 +286,7 @@ const miscReports = [
     columns: [col('project', 'Project'), col('status', 'Status', 'status'), col('sales', 'Sales', 'money', { total: true }), col('expense', 'Expense', 'money', { total: true }),
       col('margin', 'Margin', 'money', { total: true, signed: true }), col('margin_pct', 'Margin %', 'percent'), col('money_in', 'Money in', 'money', { total: true }), col('money_out', 'Money out', 'money', { total: true }),
       col('balance', 'Cash balance', 'money', { total: true, signed: true }), col('to_receive', 'To receive', 'money', { total: true }), col('to_pay', 'To pay', 'money', { total: true })],
-    filters: [f.project, f.status], defaultSort: { key: 'sales', dir: 'desc' },
+    filters: [SOURCE_DATE, f.project, f.status], defaultSort: { key: 'sales', dir: 'desc' },
     entries: (d, rows) => {
       const names = new Set(rows.map((r) => r.project));
       return d.transactions.filter((t) => t.project_id && names.has(nameOf(d.projectsById, t.project_id)));
@@ -348,7 +348,7 @@ const payrollReports = [
     },
     columns: [col('month', 'Month'), col('worker', 'Worker'), col('project', 'Project'), col('present', 'Present', 'number', { total: true }), col('half', 'Half day', 'number', { total: true }),
       col('absent', 'Absent', 'number', { total: true }), col('days', 'Paid days', 'number', { total: true }), col('hours', 'Hours', 'number', { total: true }), col('wages', 'Wages', 'money', { total: true })],
-    filters: [f.date, f.project, { key: 'worker', label: 'Worker', type: 'select' }, { key: 'month', label: 'Month', type: 'select' }],
+    filters: [SOURCE_DATE, f.project, { key: 'worker', label: 'Worker', type: 'select' }, { key: 'month', label: 'Month', type: 'select' }],
     defaultSort: { key: 'month', dir: 'desc' },
     cards: (rows) => [{ label: 'Paid days', value: sum(rows, 'days'), format: 'number' }, { label: 'Wages earned', value: sum(rows, 'wages'), format: 'money' }, { label: 'Workers', value: new Set(rows.map((r) => r.worker)).size, format: 'number' }],
     charts: (rows) => [{ title: 'Wages by project', kind: 'bars', format: 'money', items: groupSum(rows, 'project', 'wages') }],
@@ -363,7 +363,7 @@ const payrollReports = [
       const at = (id) => (by[id || ''] = by[id || ''] || { earned: 0, paid: 0 });
       (d.attendance || []).filter((a) => a.worker_id === p.id).forEach((a) => (at(a.project_id).earned += a.wage || 0));
       d.transactions.filter((t) => t.party_id === p.id && isWagePayment(t)).forEach((t) => (at(t.project_id).paid += t.amount));
-      if (!Object.keys(by).length) at('');
+      if (!Object.keys(by).length && !d.scoped) at('');
       return Object.entries(by).map(([projectId, { earned, paid }]) => {
         const bal = paid - earned;
         return { worker: p.name, project: nameOf(d.projectsById, projectId), party_id: p.pid, phone: p.phone, earned, paid, advance: Math.max(0, bal), payable: Math.max(0, -bal), status: Math.abs(bal) <= 0.5 ? 'Settled' : bal > 0 ? 'Advance Paid' : 'To Pay' };
@@ -371,7 +371,7 @@ const payrollReports = [
     }),
     columns: [col('worker', 'Worker'), col('project', 'Project'), col('party_id', 'ID'), col('phone', 'Phone'), col('earned', 'Wages earned', 'money', { total: true }), col('paid', 'Paid', 'money', { total: true }),
       col('advance', 'Advance', 'money', { total: true }), col('payable', 'To pay', 'money', { total: true }), col('status', 'Status', 'status')],
-    filters: [f.project, { key: 'worker', label: 'Worker', type: 'select' }, f.status],
+    filters: [SOURCE_DATE, f.project, { key: 'worker', label: 'Worker', type: 'select' }, f.status],
     defaultSort: { key: 'payable', dir: 'desc' },
     entries: (d, rows) => {
       const keys = new Set(rows.map((r) => r.worker + '|' + r.project));

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Download, FileSpreadsheet, FileText, Printer, Columns3, X, Info, ArrowLeft, SlidersHorizontal, Search, RotateCcw, Table2, LayoutList } from 'lucide-react';
 import { getReport, getGroup } from '../reports/registry.js';
-import { applyFilters, emptyFilterState, filterOptions, sortRows, totals as calcTotals, summarize, activeFilterCount } from '../reports/engine.js';
+import { applyFilters, emptyFilterState, filterOptions, scopeData, sortRows, totals as calcTotals, summarize, activeFilterCount } from '../reports/engine.js';
 import { loadTables } from '../data/db.js';
 import { DateFilter, SelectFilter, dateLabel, selectLabel } from '../components/Filters.jsx';
 import { Chart } from '../components/Charts.jsx';
@@ -66,8 +66,15 @@ function Report({ def }) {
   }, [filters, search, def.id]);
 
 
-  const baseRows = useMemo(() => (data ? def.build(data) : []), [data, def]);
-  const options = useMemo(() => filterOptions(baseRows, def), [baseRows, def]);
+  const scoped = useMemo(() => (data ? scopeData(data, def, filters) : null), [data, def, filters]);
+  const baseRows = useMemo(() => (scoped ? def.build(scoped) : []), [scoped, def]);
+  // Choices come from all the data, so picking a date range doesn't empty the other filters.
+  const options = useMemo(() => {
+    if (!data) return {};
+    const o = filterOptions(def.build(data), def);
+    if (def.filters.some((f) => f.source && f.key === 'project')) o.project = (data.projects || []).map((p) => p.name).sort((a, b) => a.localeCompare(b));
+    return o;
+  }, [data, def]);
   const filtered = useMemo(() => applyFilters(baseRows, def, filters, search, def.columns), [baseRows, def, filters, search]);
   const cards = useMemo(() => def.cards(filtered), [def, filtered]);
   const charts = useMemo(() => def.charts(filtered), [def, filtered]);
@@ -75,7 +82,7 @@ function Report({ def }) {
   // The added Note column only shows when at least one row has a note.
   const noteKeys = useMemo(() => new Set(def.columns.filter((c) => c.autoNote && baseRows.some((r) => r[c.key])).map((c) => c.key)), [def, baseRows]);
   // Reports that add entries together can also list the entries behind the rows on screen.
-  const entries = useMemo(() => (def.entries && data ? entryRows(data, def.entries(data, filtered)) : null), [def, data, filtered]);
+  const entries = useMemo(() => (def.entries && scoped ? entryRows(scoped, def.entries(scoped, filtered)) : null), [def, scoped, filtered]);
   const allColumns = view === 'summary' ? def.summary.columns : view === 'entries' ? ENTRY_COLUMNS : def.columns.filter((c) => !c.autoNote || noteKeys.has(c.key));
   const columns = allColumns.filter((c) => !hidden[view].includes(c.key));
   const sort = sorts[view];

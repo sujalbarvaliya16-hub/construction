@@ -1,7 +1,7 @@
 // Attendance & payroll reports (the list Onsite has under Report → Attendance). Built from the attendance
 // sheet (present / half day / absent, hours and wage per worker per day) and the payments made to workers.
 import { nameOf } from '../common.js';
-import { sum, groupSum, groupPair, byMonth } from '../engine.js';
+import { sum, groupSum, groupPair, byMonth, SOURCE_DATE, SOURCE_PROJECT } from '../engine.js';
 
 const col = (key, label, type = 'text', o = {}) => ({ key, label, type, ...o });
 const T = ['transactions', 'projects', 'parties', 'attendance'];
@@ -66,7 +66,7 @@ export const attendanceReports = [
     columns: [col('month', 'Month'), col('worker', 'Worker'), col('designation', 'Role'), col('present', 'Present', 'number', { total: true }), col('half', 'Half day', 'number', { total: true }),
       col('absent', 'Absent', 'number', { total: true }), col('leave', 'Paid leave', 'number', { total: true }), col('off', 'Week off', 'number', { total: true }), col('days', 'Paid days', 'number', { total: true }), col('hours', 'Hours', 'number', { total: true }),
       col('wage', 'Wages earned', 'money', { total: true }), col('paid', 'Paid', 'money', { total: true }), col('balance', 'Balance', 'money', { total: true, signed: true })],
-    filters: [fDate, fWorker, fMonth], defaultSort: { key: 'month', dir: 'desc' },
+    filters: [SOURCE_DATE, SOURCE_PROJECT, fWorker, fMonth], defaultSort: { key: 'month', dir: 'desc' },
     cards: (rows) => [...wageCards(rows), { label: 'Paid', value: sum(rows, 'paid'), format: 'money', tone: 'positive' }, { label: 'Balance', value: sum(rows, 'balance'), format: 'money', signed: true }],
     charts: (rows) => [{ title: 'Earned vs paid by month', kind: 'pair', format: 'money', legend: ['Earned', 'Paid'], items: groupPair([...rows].sort((a, b) => (a.month < b.month ? -1 : 1)), 'month', 'wage', 'paid', 12) }],
   },
@@ -95,7 +95,7 @@ export const attendanceReports = [
     },
     columns: [col('date', 'Date', 'date'), col('present', 'Present', 'number', { total: true }), col('half', 'Half day', 'number', { total: true }), col('absent', 'Absent', 'number', { total: true }),
       col('marked', 'Marked', 'number', { total: true }), col('hours', 'Hours', 'number', { total: true }), col('wage', 'Wages', 'money', { total: true })],
-    filters: [fDate], defaultSort: { key: 'date', dir: 'desc' },
+    filters: [fDate, SOURCE_PROJECT], defaultSort: { key: 'date', dir: 'desc' },
     cards: (rows) => [{ label: 'Present', value: sum(rows, 'present'), format: 'number', tone: 'positive' }, { label: 'Half day', value: sum(rows, 'half'), format: 'number' }, { label: 'Absent', value: sum(rows, 'absent'), format: 'number', tone: 'negative' }, { label: 'Wages', value: sum(rows, 'wage'), format: 'money' }],
     charts: (rows) => [{ title: 'Wages by month', kind: 'columns', format: 'money', items: byMonth(rows, 'date', 'wage') }],
   },
@@ -107,7 +107,7 @@ export const attendanceReports = [
     columns: [col('month', 'Month'), col('worker', 'Worker'), col('party_id', 'ID', 'text', { hidden: true }), col('designation', 'Role'), col('present', 'Present', 'number'), col('half', 'Half day', 'number'),
       col('absent', 'Absent', 'number'), col('leave', 'Paid leave', 'number'), col('days', 'Paid days', 'number', { total: true }), col('wage', 'Gross wages', 'money', { total: true }), col('paid', 'Advance / paid', 'money', { total: true }),
       col('net', 'Net payable', 'money', { total: true, signed: true })],
-    filters: [fWorker, fMonth], defaultSort: { key: 'month', dir: 'desc' },
+    filters: [SOURCE_DATE, SOURCE_PROJECT, fWorker, fMonth], defaultSort: { key: 'month', dir: 'desc' },
     cards: (rows) => [{ label: 'Gross wages', value: sum(rows, 'wage'), format: 'money' }, { label: 'Advance / paid', value: sum(rows, 'paid'), format: 'money' }, { label: 'Net payable', value: sum(rows, 'net'), format: 'money', signed: true }],
     charts: (rows) => [{ title: 'Net payable by worker', kind: 'bars', format: 'money', items: groupSum(rows, 'worker', 'net') }],
   },
@@ -121,11 +121,11 @@ export const attendanceReports = [
       return d.parties.filter((p) => p.type === 'Worker').map((p) => {
         const paid = d.transactions.filter((t) => t.party_id === p.id && WAGE_PAY.includes(t.type) && !(t.type === 'Payment Out' && t.bill_id)).reduce((s, t) => s + t.amount, 0);
         return { worker: p.name, party_id: p.pid, designation: p.designation || '', salary_type: p.salary_type || 'Daily', rate: Number(p.salary_amount) || 0, days: dayCount[p.id] || 0, hours: hrs[p.id] || 0, wage: earned[p.id] || 0, paid, balance: (earned[p.id] || 0) - paid };
-      });
+      }).filter((r) => !d.scoped || r.days || r.wage || r.paid);
     },
     columns: [col('worker', 'Worker'), col('party_id', 'ID', 'text', { hidden: true }), col('designation', 'Role'), col('salary_type', 'Pay type'), col('rate', 'Rate', 'money'), col('days', 'Paid days', 'number', { total: true }),
       col('hours', 'Hours', 'number', { total: true }), col('wage', 'Wages earned', 'money', { total: true }), col('paid', 'Paid', 'money', { total: true }), col('balance', 'Balance', 'money', { total: true, signed: true })],
-    filters: [fWorker], defaultSort: { key: 'wage', dir: 'desc' },
+    filters: [SOURCE_DATE, SOURCE_PROJECT, fWorker], defaultSort: { key: 'wage', dir: 'desc' },
     cards: (rows) => [...wageCards(rows), { label: 'Paid', value: sum(rows, 'paid'), format: 'money', tone: 'positive' }],
     charts: (rows) => [{ title: 'Earned vs paid', kind: 'pair', format: 'money', legend: ['Earned', 'Paid'], items: groupPair(rows, 'worker', 'wage', 'paid') }],
   },
@@ -162,7 +162,7 @@ export const attendanceReports = [
     },
     columns: [col('worker', 'Worker'), col('marks', 'Days attended', 'number', { total: true }), col('days', 'Paid days', 'number', { total: true }), col('hours', 'Total hours', 'number', { total: true }),
       col('avg', 'Avg hours / day', 'number'), col('ot', 'OT hours', 'number', { total: true })],
-    filters: [fWorker], defaultSort: { key: 'hours', dir: 'desc' },
+    filters: [SOURCE_DATE, SOURCE_PROJECT, fWorker], defaultSort: { key: 'hours', dir: 'desc' },
     cards: (rows) => [{ label: 'Total hours', value: sum(rows, 'hours'), format: 'number' }, { label: 'OT hours', value: sum(rows, 'ot'), format: 'number' }, { label: 'Workers', value: rows.length, format: 'number' }],
     charts: (rows) => [{ title: 'Hours by worker', kind: 'bars', format: 'number', items: groupSum(rows, 'worker', 'hours') }],
   },
@@ -189,7 +189,7 @@ export const attendanceReports = [
       return Object.values(m).map((x) => ({ ...x, workers: x.workers.size }));
     },
     columns: [col('month', 'Month'), col('project', 'Project'), col('hours', 'Hours worked', 'number', { total: true }), col('ot', 'OT hours', 'number', { total: true }), col('workers', 'Workers with OT', 'number')],
-    filters: [fDate, fProject, fMonth], defaultSort: { key: 'month', dir: 'desc' },
+    filters: [SOURCE_DATE, fProject, fMonth], defaultSort: { key: 'month', dir: 'desc' },
     cards: (rows) => [{ label: 'OT hours', value: sum(rows, 'ot'), format: 'number' }, { label: 'Hours worked', value: sum(rows, 'hours'), format: 'number' }],
     charts: (rows) => [{ title: 'OT hours by project', kind: 'bars', format: 'number', items: groupSum(rows, 'project', 'ot') }],
   },
