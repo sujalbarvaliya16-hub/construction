@@ -5,7 +5,8 @@ import { sum, groupSum, groupPair, byMonth, SOURCE_DATE, SOURCE_PROJECT } from '
 import { downloadPaySlips } from '../../utils/payslip.js';
 
 const col = (key, label, type = 'text', o = {}) => ({ key, label, type, ...o });
-const T = ['transactions', 'projects', 'parties', 'attendance'];
+// users, cost codes and bank accounts name the columns of the payments listed under "All entries".
+const T = ['transactions', 'projects', 'parties', 'attendance', 'users', 'cost_codes', 'bank_accounts'];
 const fDate = { key: 'date', label: 'Date', type: 'date' };
 const fProject = { key: 'project', label: 'Project', type: 'select' };
 const fWorker = { key: 'worker', label: 'Worker', type: 'select' };

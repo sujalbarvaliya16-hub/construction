@@ -1,7 +1,7 @@
 import { materialMoves } from '../data/domain.js';
 // Shared lookups and row builders used by several reports.
 
-export const nameOf = (map, id, field = 'name') => (id && map[id] ? map[id][field] : null);
+export const nameOf = (map, id, field = 'name') => (id && map?.[id] ? map[id][field] : null);
 
 export const SALES_TYPES = ['Sales Invoice', 'Material Sales'];
 export const EXPENSE_TYPES = ['Material Purchase', 'Sub Con Bill', 'Other Expense', 'Equipment Expense'];
